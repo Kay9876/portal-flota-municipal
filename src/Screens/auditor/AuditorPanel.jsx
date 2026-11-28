@@ -43,8 +43,8 @@ function MonthlyLine({ data, threshold }) {
         <YAxis domain={[0, max]} tickFormatter={money} width={100} />
         <Tooltip formatter={value => [money(value), 'Gasto']} />
         <ReferenceLine y={threshold} stroke="#c15b48" strokeDasharray="5 4" />
-        <Line type="linear" dataKey="value" stroke="#24658c" strokeWidth={3}
-          dot={({ cx, cy, payload }) => <circle key={payload.key} cx={cx} cy={cy} r={4} fill={payload.value > threshold ? '#c15b48' : '#24658c'} />} />
+        <Line type="linear" dataKey="value" stroke="#24658c" strokeWidth={5}
+          dot={({ cx, cy, payload }) => <circle key={payload.key} cx={cx} cy={cy} r={6} fill={payload.value > threshold ? '#c15b48' : '#24658c'} />} />
       </LineChart>
     </ResponsiveContainer>
   </div>
@@ -95,7 +95,7 @@ function StandardDeviationCurve({ mean, variance }) {
           <ReferenceArea x1={-1} x2={1} fill="#24658c" fillOpacity={0.18} />
           {ticks.map(z => <ReferenceLine key={z} x={z} stroke="#57aeb8" strokeDasharray={z === 0 ? undefined : '5 5'} label={{ value: z === 0 ? 'μ' : `${z > 0 ? '+' : '−'}${Math.abs(z)}σ`, position: 'top', fontSize: 12 }} />)}
           <Tooltip labelFormatter={z => `Gasto: ${money(mu + Number(z) * sd)}`} formatter={value => [Number(value).toFixed(4), 'Densidad normal estándar']} />
-          <Line type="monotone" dataKey="density" stroke="#2485eb" strokeWidth={3} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="density" stroke="#2485eb" strokeWidth={5} dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -123,7 +123,7 @@ function KeysLoansLine({ data }) {
         <XAxis dataKey="label" tick={{ fontSize: 11 }} />
         <YAxis allowDecimals={false} width={40} />
         <Tooltip formatter={value => [value, 'Préstamos']} />
-        <Line type="linear" dataKey="total" name="Préstamos" stroke="#24658c" strokeWidth={3} dot={{ r: 4 }} />
+        <Line type="linear" dataKey="total" name="Préstamos" stroke="#24658c" strokeWidth={5} dot={{ r: 6 }} />
       </LineChart>
     </ResponsiveContainer>
   </div>
@@ -139,8 +139,8 @@ function KeysControlLine({ data }) {
         <YAxis allowDecimals={false} width={40} />
         <Tooltip />
         <Legend />
-        <Line type="linear" dataKey="unknown_return" name="Devolución desconocida" stroke="#c15b48" strokeWidth={3} dot={{ r: 4 }} />
-        <Line type="linear" dataKey="no_signature" name="Sin firma" stroke="#e2a65a" strokeWidth={3} dot={{ r: 4 }} />
+        <Line type="linear" dataKey="unknown_return" name="Devolución desconocida" stroke="#c15b48" strokeWidth={5} dot={{ r: 6 }} />
+        <Line type="linear" dataKey="no_signature" name="Sin firma" stroke="#e2a65a" strokeWidth={5} dot={{ r: 6 }} />
       </LineChart>
     </ResponsiveContainer>
   </div>
@@ -206,6 +206,10 @@ export default function AuditorPanel({ isGlobalViewer = false }) {
   const [usageData, setUsageData] = useState(null)
   const [usageLoading, setUsageLoading] = useState(false)
   const [usageError, setUsageError] = useState('')
+  const [costTop, setCostTop] = useState('10')
+  const [costData, setCostData] = useState(null)
+  const [costLoading, setCostLoading] = useState(false)
+  const [costError, setCostError] = useState('')
 
   // Department counts do not depend on any category's filters.
   useEffect(() => {
@@ -334,6 +338,24 @@ export default function AuditorPanel({ isGlobalViewer = false }) {
     loadMaintenance()
     return () => { alive = false }
   }, [maintenanceStart, maintenanceEnd])
+
+   useEffect(() => {
+    let alive = true
+    const validationError = validateRange(maintenanceStart, maintenanceEnd)
+    if (validationError) { setCostError(validationError); setCostData(null); setCostLoading(false); return }
+    async function loadCosts() {
+      setCostLoading(true); setCostError('')
+      const { data, error } = await supabase.rpc('auditor_maintenance_costs', {
+        p_start: maintenanceStart, p_end: maintenanceEnd, p_top: Number(costTop),
+      })
+      if (!alive) return
+      if (error) { setCostError(error.message); setCostData(null) }
+      else setCostData(data)
+      setCostLoading(false)
+    }
+    loadCosts()
+    return () => { alive = false }
+  }, [maintenanceStart, maintenanceEnd, costTop])
 
 useEffect(() => {
     let alive = true
@@ -467,7 +489,40 @@ useEffect(() => {
         <h3>Estado de solicitudes de mantenimiento</h3>
         <Pie data={(maintenanceData || []).map(d => ({ key: d.status, label: d.label, value: Number(d.count) || 0 }))} emptyMessage="No hay solicitudes de mantenimiento en el período seleccionado." />
         <p className="aud-note">Se cuentan solicitudes creadas entre las fechas seleccionadas según su estado actual. «Cerrada» incluye solicitudes completadas y canceladas. El límite de gasto mensual no afecta este gráfico.</p>
-      </div>}</div></details>
+      </div>}
+      {costError && <div role="alert" className="admin-alert error">{costError}</div>}
+      {costLoading ? <p role="status">Cargando costos de mantenimiento…</p> : !costError && costData && <>
+        <div className="aud-stats">
+          <div className="aud-stat"><span>Gasto total</span><strong>{money(costData.summary?.total_cost)}</strong></div>
+          <div className="aud-stat"><span>Solicitudes completadas</span><strong>{costData.summary?.requests ?? 0}</strong></div>
+          <div className="aud-stat"><span>Vehículos atendidos</span><strong>{costData.summary?.vehicles ?? 0}</strong></div>
+          <div className="aud-stat"><span>Gasto promedio</span><strong>{costData.summary?.avg_cost == null ? '—' : money(costData.summary.avg_cost)}</strong></div>
+          <div className="aud-stat"><span>Días promedio en taller</span><strong>{costData.summary?.avg_days == null ? '—' : costData.summary.avg_days}</strong></div>
+        </div>
+        <div className="aud-card aud-card-full">
+          <h3>Gasto de mantenimiento por mes</h3>
+          <MonthlyLine
+            data={(costData.cost_by_month || []).map(m => ({ key: m.month, label: monthLabel(m.month), value: Number(m.total_cost) || 0 }))}
+            threshold={Math.max(0, Number(maintenanceThreshold) || 0)} />
+          <p className="aud-note">Suma el costo de las solicitudes completadas, por mes de finalización (fecha de fin; si falta, fecha de inicio o de creación). Los meses sobre el límite aparecen en rojo.</p>
+        </div>
+        <div className="aud-card aud-card-full">
+          <div className="aud-controls">
+            <label>Mostrar<select value={costTop} onChange={e => setCostTop(e.target.value)}>
+              <option value="10">Top 10</option><option value="20">Top 20</option><option value="50">Top 50</option>
+            </select></label>
+          </div>
+          <h3>Vehículos con mayor gasto de mantenimiento</h3>
+          {!(costData.vehicles || []).length ? <p>No hay mantenimientos completados en este intervalo.</p> : <div className="aud-table-wrap"><table className="aud-table">
+            <thead><tr><th>Vehículo</th><th>Placa</th><th>Departamento</th><th>Solicitudes</th><th>Gasto total</th><th>Costo promedio</th><th>Último servicio</th></tr></thead>
+            <tbody>{costData.vehicles.map(v => <tr key={v.id}>
+              <td>{keyVehicleName(v)}{v.year ? ` (${v.year})` : ''}</td><td>{v.plate || '—'}</td><td>{v.department || '—'}</td>
+              <td>{v.requests}</td><td>{money(v.total_cost)}</td><td>{money(v.avg_cost)}</td><td>{v.last_service}</td>
+            </tr>)}</tbody>
+          </table></div>}
+        </div>
+      </>}
+      </div></details>
         <details className="aud-section"><summary>5. Candidatos a reemplazo</summary><div className="aud-section-body">
       <div className="aud-controls aud-controls-wide">
         <label>Edad mínima (años)<input type="number" min="1" max="100" step="1" value={decAge} onChange={e => setDecAge(e.target.value)} /></label>

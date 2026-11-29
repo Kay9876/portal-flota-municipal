@@ -6,6 +6,7 @@ import {
 } from 'recharts'
 import { supabase } from '../../supabaseClient'
 import './AuditorPanel.css'
+import ReportDialog from './ReportDialog'
 
 const money = value => new Intl.NumberFormat('es-PR', { style: 'currency', currency: 'USD' }).format(Number(value) || 0)
 const dateInput = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -397,7 +398,7 @@ useEffect(() => {
   const decCandidates = decData?.candidates || []
   const decName = v => [v.manufacturer, v.model].map(x => (x || '').trim()).filter(Boolean).join(' ') || `Vehículo ${v.id}`
   return <div className="auditor-page">
-    <div className="section-heading"><div><h1>Panel Analítico</h1><p>Análisis de la flota municipal · {isGlobalViewer ? 'Todos los departamentos' : 'Mi departamento'}</p></div></div>
+    <div className="section-heading"><div><h1>Panel Analítico</h1><p>Análisis de la flota municipal · {isGlobalViewer ? 'Todos los departamentos' : 'Mi departamento'}</p></div><ReportDialog isGlobalViewer={isGlobalViewer} filters={{fuelStart,fuelEnd,fuelDepartment,fuelTop,fuelLimit:limit,keyStart,keyEnd,usageTop,maintenanceStart,maintenanceEnd,maintenanceLimit:Math.max(0,Number(maintenanceThreshold)||0),costTop,decAge,decIdle,decMileage,decTop}} /></div>
     {error && <div role="alert" className="admin-alert error">{error}</div>}
     <details className="aud-section" open><summary>1. Departamentos</summary><div className="aud-section-body">
       <div className="aud-card"><h3>Participación de cada departamento en la flota</h3><Pie data={departmentChart} /><p className="aud-note">Se muestran vehículos asignados, no frecuencia real de uso.</p></div>

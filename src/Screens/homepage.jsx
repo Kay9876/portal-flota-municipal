@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import {
   CarFront, Car, TriangleAlert, Wrench, ClipboardList, Fuel, FileText, House,
-  Building2, CalendarDays, KeyRound, ChartNoAxesCombined, Users, Settings, LogOut,
+  Building2, CalendarDays, KeyRound, ChartNoAxesCombined, Users, Settings, LogOut, Menu, X,
 } from 'lucide-react'
 import { supabase } from '../supabaseClient'
 import escudoVA from 'url:../assets/escudoVA.png'
@@ -41,6 +41,7 @@ export default function Homepage({ user, onSignOut }) {
   const [profileLoading, setProfileLoading] = useState(true)
   const [profileError, setProfileError] = useState('')
   const [activePage, setActivePage] = useState('home')
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [showAddVehicle, setShowAddVehicle] = useState(false)
   const [selectedVehicleId,setSelectedVehicleId] = useState(null)
 
@@ -76,20 +77,104 @@ export default function Homepage({ user, onSignOut }) {
     setSelectedVehicleId(null)
   }
 
-  return (
+   return (
     <div className="app-layout">
-      <aside className="sidebar">
-        <div className="brand"><div className="sidebar-brand">
-          <div className="logo-box"><img src={escudoVA} alt="Escudo del Municipio de Vega Alta" /></div>
-          <div><h2>Municipio de Vega Alta</h2><p>Gestión de Flota Municipal</p></div>
-        </div></div>
+
+      {/* Mobile header — hidden on desktop */}
+      <div className="mobile-topbar">
+        <button
+          type="button"
+          className="mobile-menu-toggle"
+          onClick={() => setMobileMenuOpen(true)}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-sidebar"
+          aria-label="Abrir menú de navegación"
+        >
+          <Menu size={22} />
+          <span>Flota Municipal</span>
+        </button>
+
+        <span className="avatar mobile-topbar-avatar">
+          {displayName.slice(0, 2).toUpperCase()}
+        </span>
+      </div>
+
+      {/* Dark overlay behind the mobile sidebar */}
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          className="mobile-menu-backdrop"
+          aria-label="Cerrar menú"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Shared sidebar — desktop and mobile */}
+      <aside
+        id="mobile-sidebar"
+        className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}
+      >
+
+        {/* Close button — visible only on mobile */}
+        <button
+          type="button"
+          className="mobile-menu-close"
+          aria-label="Cerrar menú"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <X size={22} />
+        </button>
+
+        {/* Municipality branding */}
+        <div className="brand">
+          <div className="sidebar-brand">
+            <div className="logo-box">
+              <img
+                src={escudoVA}
+                alt="Escudo del Municipio de Vega Alta"
+              />
+            </div>
+            <div>
+              <h2>Municipio de Vega Alta</h2>
+              <p>Gestión de Flota Municipal</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation */}
         <nav className="sidebar-nav" aria-label="Navegación principal">
           {sidebarItems.map(({ label, Icon, page }) => (
-            <button type="button" key={page} className={`sidebar-nav-button ${activePage === page && !showAddVehicle ? 'active' : ''}`} onClick={() => navigate(page)}>
-              <span className="nav-icon"><Icon size={21} strokeWidth={2} /></span><span>{label}</span>
+            <button
+              type="button"
+              key={page}
+              className={`sidebar-nav-button ${
+                activePage === page && !showAddVehicle ? 'active' : ''
+              }`}
+              onClick={() => {
+                navigate(page)
+                setMobileMenuOpen(false)
+              }}
+            >
+              <span className="nav-icon">
+                <Icon size={21} strokeWidth={2} />
+              </span>
+              <span>{label}</span>
             </button>
           ))}
         </nav>
+
+        {/* Mobile-only logout */}
+        <div className="mobile-sidebar-account">
+          <button
+            type="button"
+            className="mobile-signout"
+            onClick={onSignOut}
+          >
+            <LogOut size={18} />
+            Cerrar sesión
+          </button>
+        </div>
+
       </aside>
 
       <main className="main-content">

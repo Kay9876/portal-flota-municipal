@@ -40,7 +40,8 @@ function PasswordField({ id, label, value, onChange, autoComplete, show, onToggl
   )
 }
 
-export default function LoginPage({forceChange = false, recovery = false}) {
+
+export default function LoginPage({forceChange = false, recovery = false, onBack}) {
   const [mode, setMode] = useState('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -101,10 +102,22 @@ export default function LoginPage({forceChange = false, recovery = false}) {
 
   const submitLabel = getSubmitLabel(loading, forceChange, mode)
 
-  return (
-    <main className="login-page">
-      <form className="login-card" onSubmit={handleSubmit}>
-        <div className="brand">
+  
+    return (
+      <main className="login-page">
+        <form className="login-card" onSubmit={handleSubmit}>
+          {onBack && (
+            <button
+              type="button"
+              className="driver-back btn"
+              onClick={onBack}
+            >
+              ←
+            </button>
+          )}
+
+          <div className="brand">
+
           <div className="login-logo">
             <img
               src={escudoLogo}

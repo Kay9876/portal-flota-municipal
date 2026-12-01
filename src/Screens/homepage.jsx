@@ -1,9 +1,9 @@
 // Dashboard principal. La autorización real de cada operación se aplica también en Supabase.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   CarFront, TriangleAlert, Wrench, ClipboardList, Fuel, House,
   Building2, CalendarDays, KeyRound, ChartNoAxesCombined,
-  Users, Settings, LogOut, AlertCircle, Loader2, Menu, X
+  Users, Settings, LogOut, AlertCircle, Loader2, Menu, X, ChevronRight, ArrowLeft
 } from 'lucide-react'
 import { supabase } from '../supabaseClient'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
@@ -35,6 +35,7 @@ import {
   fuelCostFromDaily,
 } from '../utils/dashboardHelper'
 import './homepage.css'
+import Profile from './profile'
 
 // const vehicleStats = [
 //   { label: 'Total de vehículos', value: '—', Icon: CarFront, color: 'navy' },
@@ -64,7 +65,7 @@ function FuelCostChart({ points }) {
       <ResponsiveContainer width="100%" height={150}>
         <AreaChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <XAxis dataKey="date" tickFormatter={shortDate} interval="preserveStartEnd" tick={{ fontSize: 12, fill: '#667085' }} tickLine={false} axisLine={false} />
-          <YAxis width={56} tickFormatter={(v) => '$' + v.toLocaleString('en-US')} tick={{ fontSize: 12, fill: '#667085' }} tickLine={false} axisLine={false} />
+          <YAxis width={61} tickFormatter={(v) => '$' + v.toLocaleString('en-US')} tick={{ fontSize: 12, fill: '#667085' }} tickLine={false} axisLine={false} />
           <Tooltip labelFormatter={shortDate} formatter={(value) => [money(value), 'Combustible']} />
           <Area type="monotone" dataKey="total" stroke="#1d5fa8" strokeWidth={2} fill="#e8f1fb" />
         </AreaChart>
@@ -237,6 +238,11 @@ function HomeFleetToday() {
               ))}
             </ul>
           )}
+          {/* {outList.length > 3 && (
+            <p className="hd-card-foot hd-scroll-hint">
+              Deslice para ver más
+            </p>
+          )} */}
         </article>
 
         <article className="hd-card">
@@ -314,6 +320,7 @@ export default function Homepage({ user, onSignOut }) {
   const [profileError, setProfileError] = useState('')
   const [activePage, setActivePage] = useState('home')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [showAddVehicle, setShowAddVehicle] = useState(false)
   const [selectedVehicleId,setSelectedVehicleId] = useState(null)
 
@@ -336,6 +343,7 @@ export default function Homepage({ user, onSignOut }) {
   const isAdmin = profile?.is_admin === true && profile?.is_active !== false
   const isAuditor = profile?.is_active === true && (profile?.is_global_viewer === true || profile?.is_director === true)
   const displayName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || user?.email || 'Usuario'
+  const initials = displayName.split(' ').map(name => name[0]).slice(0, 2).join('').toUpperCase()
   const roleLabel = isAdmin ? 'Administrador' : profile?.is_global_viewer ? 'Visor global' : profile?.is_director ? 'Director' : 'Usuario'
   const sidebarItems = [
   ...baseSidebarItems,
@@ -366,6 +374,7 @@ export default function Homepage({ user, onSignOut }) {
     setShowAddVehicle(false)
     setProfileError('')
     setSelectedVehicleId(null)
+    setProfileMenuOpen(false)
   }
 
    return (
@@ -376,18 +385,38 @@ export default function Homepage({ user, onSignOut }) {
         <button
           type="button"
           className="mobile-menu-toggle"
-          onClick={() => setMobileMenuOpen(true)}
+          onClick={() =>
+            activePage === 'profile'
+              ? navigate('profileMenu')
+              : activePage === 'profileMenu'
+                ? navigate('home')
+                : setMobileMenuOpen(true)
+          }
           aria-expanded={mobileMenuOpen}
           aria-controls="mobile-sidebar"
           aria-label="Abrir menú de navegación"
         >
-          <Menu size={22} />
-          <span>Flota Municipal</span>
+          {['profileMenu', 'profile'].includes(activePage) ? (
+            <>
+              <ArrowLeft size={22} />
+              <span>Mi perfil</span>
+            </>
+          ) : (
+            <>
+              <Menu size={22} />
+              <span>Flota Municipal</span>
+            </>
+          )}
         </button>
 
-        <span className="avatar mobile-topbar-avatar">
-          {displayName.slice(0, 2).toUpperCase()}
-        </span>
+        <button
+          type="button"
+          className="avatar mobile-topbar-avatar"
+          onClick={() => navigate('profileMenu')}
+          aria-label="Mi perfil"
+        >
+          {initials}
+        </button>
       </div>
 
       {/* Dark overlay behind the mobile sidebar */}
@@ -470,10 +499,40 @@ export default function Homepage({ user, onSignOut }) {
 
       <main className="main-content">
         <header className="page-header">
+          {['profile', 'accountSettings', 'profileMenu'].includes(activePage) && (
+            <button className="btn-ghost" onClick={() => navigate('home')}>
+              <ArrowLeft size={18} />
+            </button>
+          )}
           <div className="user-profile">
-            <span className="avatar">{displayName.slice(0, 2).toUpperCase()}</span>
-            <div><strong>{displayName}</strong><p>{profileLoading ? 'Cargando perfil…' : roleLabel}</p></div>
-            <button className="btn-ghost" type="button" onClick={onSignOut}><LogOut size={16} /> Salir</button>
+            <button type="button" 
+              className="avatar"  
+              onClick={() => setProfileMenuOpen(!profileMenuOpen)}
+              aria-expanded={profileMenuOpen} 
+              aria-label="Mi perfil">
+              {initials}
+            </button>
+            {profileMenuOpen && (
+              <div className="card profile-menu">
+                <div className="profile-summary">
+                  <span className="avatar">{initials}</span>
+                  <strong>{displayName}</strong>
+                  <p>{roleLabel}</p>
+                </div>
+
+                <button onClick={() => navigate('profile')}>
+                  <Users size={18} /> Mi perfil
+                </button>
+
+                <button onClick={() => navigate('accountSettings')}>
+                  <Settings size={18} /> Configuración
+                </button>
+
+                <button onClick={onSignOut}>
+                  <LogOut size={18} /> Salir
+                </button>
+              </div>
+            )}
           </div>
         </header>
 
@@ -486,11 +545,22 @@ export default function Homepage({ user, onSignOut }) {
             <AdminUsers onBack={() => navigate('home')} />
           ) : showAddVehicle ? (
             <AddVehicle onDone={() => setShowAddVehicle(false)} />
+            ) : ['profileMenu', 'profile'].includes(activePage) ? (
+              <Profile
+                activePage={activePage}
+                profile={profile}
+                user={user}
+                initials={initials}
+                displayName={displayName}
+                roleLabel={roleLabel}
+                navigate={navigate}
+                onSignOut={onSignOut}
+              />
           ) : activePage === 'home' ? (
             <>
+              <div className="section-heading"><div><h1>Resumen de la Flota</h1><p className="admin-subtitle">Bienvenido/a, {displayName}</p></div><span>{new Date().toLocaleDateString('es-PR', { year: 'numeric', month: 'long', day: 'numeric' })}</span></div>
               <HomeShortcuts onNavigate={navigate} />
               {isAdmin && <div className="hd-between"><div className="admin-shortcut"><div><strong>Administración del sistema</strong><p>Gestiona cuentas y permisos de acceso.</p></div><button className="admin-button primary" type="button" onClick={() => navigate('users')}><Users size={17} /> Gestionar usuarios</button></div></div>}
-              <div className="section-heading"><div><h1>Resumen de la Flota</h1><p className="admin-subtitle">Bienvenido/a, {displayName}</p></div><span>{new Date().toLocaleDateString('es-PR', { year: 'numeric', month: 'long', day: 'numeric' })}</span></div>
               <HomeFleetToday />
             </>
           ) : activePage === 'addFuel' ? (

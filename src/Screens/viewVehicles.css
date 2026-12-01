@@ -169,7 +169,15 @@
 
 /* Celular: cada fila se convierte en una tarjeta */
 @media (max-width: 700px) {
-  .vv-table-wrap { border: 0; overflow: visible; }
+  .vv-card {
+    padding: 14px;
+  }
+
+  .vv-table-wrap {
+    border: 0;
+    overflow: visible;
+  }
+
   .vv-table thead {
     position: absolute;
     width: 1px;
@@ -180,32 +188,78 @@
     white-space: nowrap;
     border: 0;
   }
+
   .vv-table,
-  .vv-table tbody,
-  .vv-table tr,
-  .vv-table td { display: block; }
+  .vv-table tbody {
+    display: block;
+  }
+
   .vv-table tbody tr {
+    display: grid;
+    grid-template-columns: 90px minmax(0, 1fr);
+    grid-template-areas:
+      "image vehicle"
+      "image plate"
+      "image status"
+      "year department";
+    gap: 6px 12px;
     margin-bottom: 12px;
-    padding: 6px 0;
+    padding: 14px;
     background: #fff;
     border: 1px solid var(--vv-border);
     border-radius: 12px;
   }
+
   .vv-table td {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    padding: 8px 16px;
+    display: block;
+    min-width: 0;
+    padding: 0;
     border-bottom: 0;
+    overflow-wrap: anywhere;
   }
-  .vv-table td::before {
-    content: attr(data-label);
-    color: var(--vv-muted);
-    font-size: 0.78rem;
+
+  .vv-table td[data-label="Vehículo"] {
+    grid-area: vehicle;
+    color: var(--vv-navy);
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+  }
+
+  .vv-table td[data-label="Imagen"] {
+    grid-area: image;
+    align-self: center;
+  }
+
+  .vv-table td[data-label="Matrícula"] {
+    grid-area: plate;
+  }
+
+  .vv-table td[data-label="Estado"] {
+    grid-area: status;
+  }
+
+  .vv-table td[data-label="Año"] {
+    grid-area: year;
+  }
+
+  .vv-table td[data-label="Departamento"] {
+    grid-area: department;
+  }
+
+  .vv-table td[data-label="Año"],
+  .vv-table td[data-label="Departamento"] {
+    border-top: 1px solid var(--vv-border);
+    padding-top: 8px;
+    margin-top: 6px;
+    font-size: 0.85rem;
+  }
+
+  .vv-table td[data-label="Año"]::before,
+  .vv-table td[data-label="Departamento"]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--vv-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
   }
 }
 

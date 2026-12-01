@@ -87,4 +87,7 @@
   .dl-remove { min-width: 44px; min-height: 44px; }
   .dl-add, .av-actions .av-btn { width: 100%; justify-content: center; }
   .dl-success .av-btn { margin-left: 0; width: 100%; justify-content: center; }
+  .av-actions {
+  flex-direction: column;
+  }
 }

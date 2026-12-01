@@ -2,6 +2,9 @@
 import { ArrowLeft, TriangleAlert, Wrench } from 'lucide-react'
 import { useState } from 'react'
 
+import IncidentReport from './incidentReport'
+import ReportIssue from './reportIssue'
+
 
 export default function DriverPage({ onBack }) {
   const [selectedForm, setSelectedForm] = useState(null)
@@ -10,21 +13,16 @@ export default function DriverPage({ onBack }) {
     return (
       <main className="login-page">
         <section className="welcome-card">
-          <button
-            type="button"
-            className="driver-back btn"
-            onClick={() => setSelectedForm(null)}
-            aria-label="Volver a los formularios"
-          >
-            <ArrowLeft size={18} aria-hidden="true" />
-          </button>
 
-          <div className="welcome-intro">
-            <h2>{selectedForm}</h2>
-            <p>
-              Aquí se integrará el formulario correspondiente.
-            </p>
-          </div>
+          {selectedForm === 'Reporte de incidentes' ? (
+        <IncidentReport onDone={() => setSelectedForm(null)} />
+        ) : (
+          <ReportIssue
+            user={null}
+            profile={null}
+            onDone={() => setSelectedForm(null)}
+          />
+        )}
         </section>
       </main>
     )

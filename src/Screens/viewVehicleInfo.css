@@ -156,7 +156,21 @@
 
   .vdi-details-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px 14px;
+    gap: 14px;
+  }
+
+  .vdi .vdi-tabs {
+    gap: 0;
+  } 
+
+  .vdi .vdi-tab {
+    padding: 12px 10px;
+  }
+  .vdi-detail {
+  gap: 4px;
+  }
+  .vdi-detail[data-label="VIN"] {
+  grid-column: 1 / -1;
   }
 }
 
@@ -277,4 +291,11 @@
   justify-content: flex-end;
   gap: 12px;
   margin-top: 24px;
+}
+
+@media (max-width: 700px) {
+  .vdi .table-wrap th,
+  .vdi .table-wrap td {
+    white-space: nowrap;
+  }
 }

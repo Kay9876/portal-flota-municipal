@@ -458,6 +458,7 @@ tr:hover td {
   gap: 10px;
   margin-left: auto;
   flex-shrink: 0;
+  position: relative;
 }
 
 .user-profile p {
@@ -479,6 +480,7 @@ tr:hover td {
   font-size: 0.65rem;
   font-weight: 700;
   text-align: center;
+  border: 0;
 }
 
 .page-content {

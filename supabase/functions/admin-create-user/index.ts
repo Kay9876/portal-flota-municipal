@@ -117,7 +117,7 @@ if (resendApiKey && fromEmail) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: fromEmail,
+          from: 'Portal de Flota Municipal <cuentas@portal-flota-municipal.com>',
           to: [email],
           subject: 'Bienvenido al Portal de Flota Municipal',
           text: `Saludos, su cuenta para el portal de la flota municipal ha sido creada.

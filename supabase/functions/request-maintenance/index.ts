@@ -46,7 +46,7 @@ Deno.serve(async (req)=>{
         }
         const isMechanic=!!(profile?.is_mechanic||profile?.is_admin)
         const mode=!user?'publico':isMechanic?'mecanico':'secretaria'
-    
+
 
     const category=text(fd,'category')
     const description=text(fd,'description')
@@ -121,30 +121,9 @@ Deno.serve(async (req)=>{
             return json({error:'Error al crear el reporte: '+error.message},500)
         }
 
-        notify(created.folio, vehicle.license_plate, category, description, vehicleUsable).catch(console.error)
-
         return json({folio: created.folio, status: created.status})
-    } catch(err){
-        return json({error:'Error interno del servidor: '+(err instanceof Error?err.message:String(err))},500)
-    }
-        
-    })
+        } catch(err){
+            return json({error:'Error interno del servidor: '+(err instanceof Error?err.message:String(err))},500)
+        }
 
-    async function notify(folio:string, plate:string, category:string, description:string){
-        const key=Deno.env.get('RESEND_API_KEY')
-        const to=(Deno.env.get('MAINTENANCE_NOTIFY_EMAILS')??'').split(',').map(s=>s.trim()).filter(Boolean)
-        if(!key || !to.length) return
-        await fetch('https://api.resend.com/emails',{
-            method:'POST',
-            headers:{
-                'Authorization': `Bearer ${key}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                from: Deno.env.get('MAINTENANCE_FROM_EMAIL') ?? 'Flota <onboarding@resend.dev>',
-                to,
-                subject: `Nuevo reporte de mantenimiento: ${folio}`,
-                text: `Se ha creado un nuevo reporte de mantenimiento para el vehículo ${plate}.\n\nCategoría: ${category}\nDescripción: ${description}\nFolio: ${folio}`
-            })
         })
-    }

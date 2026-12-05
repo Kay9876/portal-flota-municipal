@@ -267,3 +267,19 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+.nav-toggle { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border: 1px solid #cfd6de; border-radius: 10px; background: #fff; color: #0f3a5c; cursor: pointer; margin-right: auto; }
+.app-layout .sidebar { transition: width .2s ease, transform .2s ease; }
+
+@media (min-width: 901px) {
+  .app-layout.nav-collapsed { grid-template-columns: 1fr; }
+  .app-layout.nav-collapsed .sidebar { display: none; }
+  .app-layout.nav-collapsed .main-content { margin-left: 0; width: 100%; max-width: none; }
+}
+
+@media (max-width: 900px) {
+  .app-layout { grid-template-columns: 1fr; }
+  .app-layout .sidebar { position: fixed; top: 0; left: 0; bottom: 0; z-index: 40; width: 260px; transform: translateX(-100%); }
+  .app-layout.nav-open .sidebar { transform: translateX(0); }
+  .nav-backdrop { position: fixed; inset: 0; background: rgba(15, 31, 45, .45); z-index: 30; }
+}

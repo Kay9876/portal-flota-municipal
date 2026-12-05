@@ -4,7 +4,7 @@ import {
   CarFront, TriangleAlert, Wrench, ClipboardList, Fuel, House,
   Building2, CalendarDays, KeyRound, ChartNoAxesCombined, Users, Settings, LogOut,
   AlertCircle, Loader2,
-  ScanLine, 
+  ScanLine, Menu,
 } from 'lucide-react'
 import { supabase } from '../supabaseClient'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
@@ -22,6 +22,7 @@ import KeyControl from './keyControl'
 import KeyLabels from './keyLabels'
 import KeyKiosk from './keyKiosk'
 import IncidentReport from './incidentReport'
+import MaintenancePanel from './maintenancePanel'
 import { getDepartmentOptions } from '../utils/vehicleList'
 import {
   filterByDepartment,
@@ -318,6 +319,13 @@ export default function Homepage({ user, onSignOut }) {
   const [activePage, setActivePage] = useState('home')
   const [showAddVehicle, setShowAddVehicle] = useState(false)
   const [selectedVehicleId,setSelectedVehicleId] = useState(null)
+  const [navCollapsed, setNavCollapsed] = useState(()=>{try{return localStorage.getItem('navCollapsed')==='1'}catch{return false}})
+  const [navOpen, setNavOpen] = useState(false)
+  function toggleNav() {
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      setNavOpen(o=>!o); return}
+      setNavCollapsed(c=>{const v=!c; try{localStorage.setItem('navCollapsed',v?'1':'0')}catch{}; return v})
+  }
 
   useEffect(() => {
     let alive = true
@@ -368,6 +376,7 @@ export default function Homepage({ user, onSignOut }) {
     setShowAddVehicle(false)
     setProfileError('')
     setSelectedVehicleId(null)
+    setNavOpen(false)
   }
 
   if(!profileLoading && profile?.is_kiosk){
@@ -375,7 +384,7 @@ export default function Homepage({ user, onSignOut }) {
   }
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout ${navCollapsed ? 'nav-collapsed' : ''} ${navOpen ? 'nav-open' : ''}`}>
       <aside className="sidebar">
         <div className="brand"><div className="sidebar-brand">
           <div className="logo-box"><img src={escudoVA} alt="Escudo del Municipio de Vega Alta" /></div>
@@ -383,15 +392,16 @@ export default function Homepage({ user, onSignOut }) {
         </div></div>
         <nav className="sidebar-nav" aria-label="Navegación principal">
           {sidebarItems.map(({ label, Icon, page }) => (
-            <button type="button" key={page} className={`sidebar-nav-button ${activePage === page && !showAddVehicle ? 'active' : ''}`} onClick={() => navigate(page)}>
+            <button type="button" key={page} title={label} className={`sidebar-nav-button ${activePage === page && !showAddVehicle ? 'active' : ''}`} onClick={() => navigate(page)}>
               <span className="nav-icon"><Icon size={21} strokeWidth={2} /></span><span>{label}</span>
             </button>
           ))}
         </nav>
       </aside>
-
+      {navOpen && <div className="nav-backdrop" onClick={()=>setNavOpen(false)}/>}
       <main className="main-content">
         <header className="page-header">
+          <button type="button" className="nav-toggle" onClick={toggleNav} aria-label="Mostrar u ocultar menú"><Menu size={22} /></button>
           <div className="user-profile">
             <span className="avatar">{displayName.slice(0, 2).toUpperCase()}</span>
             <div><strong>{displayName}</strong><p>{profileLoading ? 'Cargando perfil…' : roleLabel}</p></div>
@@ -429,6 +439,8 @@ export default function Homepage({ user, onSignOut }) {
             <KeyKiosk onDone={()=>navigate('home')}/>
           ): activePage==='keyLabels' && isAdmin?(
             <KeyLabels onDone={()=>navigate('home')}/>
+          ): activePage==='maintenance'?(
+            <MaintenancePanel profile={profile} onReport={()=>navigate('reportIssue')}/>
           ): activePage=== 'vehicles'?(
           selectedVehicleId!==null?(
             <ViewVehicleInfo 

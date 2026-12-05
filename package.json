@@ -26,7 +26,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "recharts": "^3.11.1"
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@parcel/source-map": "^2.1.1",

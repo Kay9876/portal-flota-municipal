@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   CarFront, TriangleAlert, Wrench, ClipboardList, Fuel, House,
   Building2, CalendarDays, KeyRound, ChartNoAxesCombined,
-  Users, Settings, LogOut, AlertCircle, Loader2, Menu, X, ChevronRight, ArrowLeft
+  Users, Settings, LogOut, AlertCircle, Loader2, Menu, X, ChevronRight, ArrowLeft, ScanLine,QrCode
 } from 'lucide-react'
 import { supabase } from '../supabaseClient'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
@@ -19,6 +19,9 @@ import AddDailyLog from './addDailyLog'
 import ReportIssue from './reportIssue'
 import KeyControl from './keyControl'
 import IncidentReport from './incidentReport'
+import KeyLabels from './keyLabels'
+import KeyKiosk from './keyKiosk'
+import MaintenancePanel from './maintenancePanel'
 import { getDepartmentOptions } from '../utils/vehicleList'
 import {
   filterByDepartment,
@@ -49,7 +52,7 @@ const quickActions = [
   { label: 'Registrar combustible', Icon: Fuel, page: 'addFuel' },
   { label: 'Registrar mantenimiento', Icon: Wrench, page: 'reportIssue' },
   { label: 'Registrar incidente', Icon: TriangleAlert, page: 'incidentReport' },
-  { label: 'Entregar ó Recibir Llaves', Icon: KeyRound, page: 'keys'}
+  { label: 'Entregar ó Recibir Llaves', Icon: ScanLine, page: 'keyKiosk' },
 ]
 
 
@@ -323,13 +326,17 @@ export default function Homepage({ user, onSignOut }) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [showAddVehicle, setShowAddVehicle] = useState(false)
   const [selectedVehicleId,setSelectedVehicleId] = useState(null)
+  const [navCollapsed, setNavCollapsed] = useState(()=>{try{return localStorage.getItem('navCollapsed')==='1'}catch{return false}})
+  function toggleNav() {
+      setNavCollapsed(c=>{const v=!c; try{localStorage.setItem('navCollapsed',v?'1':'0')}catch{}; return v})
+  }
 
   useEffect(() => {
     let alive = true
     async function loadProfile() {
       setProfileLoading(true)
        const { data, error } = await supabase.from('profiles')
-      .select('id,first_name,last_name,second_last_name,department_id,is_admin,is_global_viewer,is_mechanic,is_director,is_active')
+      .select('id,first_name,last_name,second_last_name,department_id,is_admin,is_global_viewer,is_mechanic,is_director,is_kiosk,is_active')
       .eq('id', user.id).maybeSingle()
       if (!alive) return
       if (error) setProfileError(error.message)
@@ -344,7 +351,7 @@ export default function Homepage({ user, onSignOut }) {
   const isAuditor = profile?.is_active === true && (profile?.is_global_viewer === true || profile?.is_director === true)
   const displayName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || user?.email || 'Usuario'
   const initials = displayName.split(' ').map(name => name[0]).slice(0, 2).join('').toUpperCase()
-  const roleLabel = isAdmin ? 'Administrador' : profile?.is_global_viewer ? 'Visor global' : profile?.is_director ? 'Director' : 'Usuario'
+  const roleLabel = isAdmin ? 'Administrador' : profile?.is_global_viewer ? 'Visor global' : profile?.is_director ? 'Director' : profile?.is_mechanic ? 'Mecánico' : 'Usuario'
   const sidebarItems = [
   ...baseSidebarItems,
 
@@ -363,6 +370,7 @@ export default function Homepage({ user, onSignOut }) {
         { label: 'Usuarios', Icon: Users, page: 'users' },
         { label: 'Departamentos', Icon: Building2, page: 'departments' },
         { label: 'Configuración', Icon: Settings, page: 'settings' },
+        {label: 'Etiquetas de llaves QR', Icon: QrCode, page: 'keyLabels'},
       ]
     : []),
 ]
@@ -376,9 +384,11 @@ export default function Homepage({ user, onSignOut }) {
     setSelectedVehicleId(null)
     setProfileMenuOpen(false)
   }
-
+  if(!profileLoading && profile?.is_kiosk){
+    return <div className="page-content"><KeyKiosk onDone={onSignOut}/></div>
+  }
    return (
-    <div className="app-layout">
+    <div className={`app-layout ${navCollapsed ? 'nav-collapsed' : ''}`}>
 
       {/* Mobile header — hidden on desktop */}
       <div className="mobile-topbar">
@@ -499,6 +509,7 @@ export default function Homepage({ user, onSignOut }) {
 
       <main className="main-content">
         <header className="page-header">
+          <button type="button" className="nav-toggle" onClick={toggleNav} aria-label="Mostrar u ocultar menú"><Menu size={22} /></button>
           {['profile', 'accountSettings', 'profileMenu'].includes(activePage) && (
             <button className="btn-ghost" onClick={() => navigate('home')}>
               <ArrowLeft size={18} />

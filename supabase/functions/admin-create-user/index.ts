@@ -99,6 +99,61 @@ Deno.serve(async (req) => {
       return respond({ error: `No se pudieron guardar los permisos: ${permissionError.message}` }, 400)
     }
   }
-  return respond({ user_id: created.user.id, message: 'Usuario creado.' }, 200)
+  
+// Send the welcome email after successful account creation.
+const resendApiKey = Deno.env.get('RESEND_API_KEY')
+const fromEmail = Deno.env.get('REPORT_FROM_EMAIL')
+
+let emailSent = false
+
+if (resendApiKey && fromEmail) {
+  try {
+    const emailResponse = await fetch(
+      'https://api.resend.com/emails',
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: 'Portal de Flota Municipal <cuentas@portal-flota-municipal.com>',
+          to: [email],
+          subject: 'Bienvenido al Portal de Flota Municipal',
+          text: `Saludos, su cuenta para el portal de la flota municipal ha sido creada.
+
+Su contraseña inicial es: ${password}
+
+Por razones de seguridad, deberá cambiar su contraseña al iniciar sesión por primera vez.
+
+Portal de Flota Municipal`,
+        }),
+        signal: AbortSignal.timeout(10000),
+      }
+    )
+
+    emailSent = emailResponse.ok
+
+    if (!emailSent) {
+      console.error(
+        'Error enviando correo de bienvenida:',
+        emailResponse.status
+      )
+    }
+  } catch {
+    console.error('No se pudo enviar el correo de bienvenida.')
+  }
+} else {
+  console.error('La configuración de Resend está incompleta.')
+}
+
+return respond({
+  user_id: created.user.id,
+  email_sent: emailSent,
+  message: emailSent
+    ? 'Usuario creado y correo de bienvenida enviado.'
+    : 'Usuario creado, pero no se pudo enviar el correo de bienvenida.',
+}, 200)
+
 
 })

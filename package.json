@@ -8,6 +8,9 @@
     "build": "parcel build",
     "test": "vitest run"
   },
+  "@parcel/resolver-default": {
+    "packageExports": true
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Kay9876/portal-flota-municipal.git"
@@ -20,6 +23,7 @@
   },
   "homepage": "https://github.com/Kay9876/portal-flota-municipal#readme",
   "dependencies": {
+    "@react-pdf/renderer": "^4.9.2",
     "@supabase/supabase-js": "^2.117.3",
     "html5-qrcode": "^2.3.8",
     "lucide-react": "^1.59.0",

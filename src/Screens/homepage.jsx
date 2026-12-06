@@ -573,6 +573,12 @@ export default function Homepage({ user, onSignOut }) {
             <IncidentReport user={user} profile={profile} onDone={()=>navigate('home')}/>
           ): activePage==='keys'?(
             <KeyControl onDone={()=>navigate('home')}/>
+          ): activePage==='keyKiosk'?(
+            <KeyKiosk onDone={()=>navigate('home')}/>
+          ): activePage==='keyLabels' && isAdmin?(
+            <KeyLabels onDone={()=>navigate('home')}/>
+          ): activePage==='maintenance'?(
+            <MaintenancePanel profile={profile} onReport={()=>navigate('reportIssue')}/>
           ): activePage=== 'vehicles'?(
           selectedVehicleId!==null?(
             <ViewVehicleInfo 

@@ -209,6 +209,12 @@ export default function KeyKiosk({onDone}) {
         const [camError,setCamError]=useState('')
         const lastRef=useRef({code: '', at: 0})
 
+        const onCodeRef = useRef(onCode)
+
+    useEffect(() => {
+        onCodeRef.current = onCode
+    }, [onCode])
+
     useEffect(()=>{
         if(paused) return
         const qr=new Html5Qrcode('kk-reader')
@@ -221,7 +227,7 @@ export default function KeyKiosk({onDone}) {
                 const now=Date.now()
                 if(text===lastRef.current.code && now-lastRef.current.at<3000) return
                 lastRef.current={code:text, at:now}
-                onCode(text)
+                onCodeRef.current(text)
             },
             ()=>{}
         ).catch(err=>{

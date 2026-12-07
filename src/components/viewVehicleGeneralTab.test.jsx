@@ -289,7 +289,7 @@ describe('Vehicle Information - Component Tests', () => {
             expect(updateMock).toHaveBeenCalled()
             expect(
                 screen.getByRole('alert').textContent
-            ).toBe('Error: No se pudieron guardar los cambios del vehículo.')
+            ).toBe('No se pudieron guardar los cambios del vehículo.')
         
         })
         expect(

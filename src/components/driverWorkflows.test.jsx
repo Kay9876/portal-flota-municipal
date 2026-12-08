@@ -9,9 +9,9 @@ vi.mock('../Screens/incidentReport', () => ({ default: ({onDone}) => <button onC
 vi.mock('../Screens/reportIssue', () => ({ default: ({user,profile,onDone}) => <button onClick={onDone}>{user === null && profile === null ? 'Mock public maintenance close' : 'Wrong mode'}</button> }))
 afterEach(cleanup)
 describe('Driver navigation', () => {
-  it('DR-UT-FE-01 returns to welcome page', () => { const back=vi.fn(); render(<DriverPage onBack={back}/>); fireEvent.click(screen.getByRole('button',{name:'Volver al inicio'})); expect(back).toHaveBeenCalledOnce() })
-  it('DR-UT-FE-02 opens and closes incident form', () => { render(<DriverPage/>); fireEvent.click(within(screen.getByRole('heading',{name:'Reporte de incidentes'}).closest('article')).getByRole('button')); fireEvent.click(screen.getByText('Mock incident close')); expect(screen.getByText('Acceso para conductores')).toBeInTheDocument() })
-  it('DR-UT-FE-03 opens public maintenance form', () => { render(<DriverPage/>); fireEvent.click(within(screen.getByRole('heading',{name:'Reporte de mantenimiento'}).closest('article')).getByRole('button')); fireEvent.click(screen.getByText('Mock public maintenance close')); expect(screen.getByText('Acceso para conductores')).toBeInTheDocument() })
+  it('DN-UT-FE-01 returns to welcome page', () => { const back=vi.fn(); render(<DriverPage onBack={back}/>); fireEvent.click(screen.getByRole('button',{name:'Volver al inicio'})); expect(back).toHaveBeenCalledOnce() })
+  it('DN-UT-FE-02 opens and closes incident form', () => { render(<DriverPage/>); fireEvent.click(within(screen.getByRole('heading',{name:'Reporte de incidentes'}).closest('article')).getByRole('button')); fireEvent.click(screen.getByText('Mock incident close')); expect(screen.getByText('Acceso para conductores')).toBeInTheDocument() })
+  it('DN-UT-FE-03 opens public maintenance form', () => { render(<DriverPage/>); fireEvent.click(within(screen.getByRole('heading',{name:'Reporte de mantenimiento'}).closest('article')).getByRole('button')); fireEvent.click(screen.getByText('Mock public maintenance close')); expect(screen.getByText('Acceso para conductores')).toBeInTheDocument() })
 })
 describe('Profile', () => {
  const props={activePage:'profile',profile:{first_name:'Ana',last_name:'Test',second_last_name:'Example',departments:{name:'Works'},is_active:true},user:{email:'ana@example.test'},initials:'AT',displayName:'Ana Test',roleLabel:'Directora'}

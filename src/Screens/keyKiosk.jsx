@@ -4,11 +4,12 @@ import {KeyRound,ScanLine,CheckCircle2,AlertCircle,Loader2,ArrowLeft,Undo2} from
 import { supabase } from '../supabaseClient'
 import './keyKiosk.css'
 import './addVehicle.css'
-
+import './addFuel.css'
+import {checkMileage,fmtMiles,toMiles} from '../utils/mileage'
 const normPlate = (p)=> (p || '').toUpperCase().replace(/[^A-Z0-9]/g,'')
 const todayPR=()=> new Date().toLocaleDateString('en-CA',{timeZone:'America/Puerto_Rico'})
-const timePR= (iso)=> new Date(iso).toLocaleTimeString('en-US',{timeZone:'America/Puerto_Rico',weekday:'short',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
-const emptyForm={driver_name:'',driver_license_num:'',user_department_id:'',passenger_name:'',destination:'',confirmed:false}
+const timePR= (iso)=> new Date(iso).toLocaleTimeString('es-PR',{timeZone:'America/Puerto_Rico',weekday:'short',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+const emptyForm={driver_name:'',driver_license_num:'',user_department_id:'',passenger_name:'',destination:'',pickup_mileage:''}
 export default function KeyKiosk({onDone}) {
     const [vehicle, setVehicle] = useState(null)
     const [departments, setDepartments] = useState([])
@@ -20,6 +21,8 @@ export default function KeyKiosk({onDone}) {
     const [message, setMessage] = useState({type:'idle',text:''})
     const [busy, setBusy] = useState(false)
     const [signed, setSigned] = useState(false)
+    const [returnMiles, setReturnMiles] = useState('')
+    const [milesOk, setMilesOk] = useState(false)
     const padRef=useRef(null)
 
     useEffect(()=>{
@@ -46,29 +49,58 @@ export default function KeyKiosk({onDone}) {
         setPlateInput('');
         setMessage({type:'idle',text:''});
         setSigned(false);
+        setReturnMiles('');
+        setMilesOk(false);
     }
 
     async function handleCode(code) {
         const plate = normPlate(code)
         const v=vehicles.find(v=>normPlate(v.license_plate)===plate)
         if(!v) {
-            setMessage({type:'error',text:`Vehículo con matrícula ${plate} no encontrado.`})
+            setMessage({type:'error',text:`No se encontró un vehículo con tablilla ${plate}.`})
             return
         }
         setBusy(true)
-        const {data,error}=await supabase.from('key_register').select('id,driver_name,key_pickup').eq('vehicle_id',v.id).is('key_handover',null).maybeSingle()
+        const[loanRes,freshRes]=await Promise.all([
+            supabase.from('key_register').select('id,driver_name,key_pickup, pickup_mileage').eq('vehicle_id',v.id).is('key_handover',null).maybeSingle(),
+            supabase.from('vehicles').select('total_mileage,status').eq('id',v.id).single()
+        ])
+
         setBusy(false)
-        if(error) {setMessage({type:'error',text:`Error al consultar el registro de llaves: ${error.message}`}); return}
-        setVehicle(v)
+        if(loanRes.error) {
+            setMessage({type:'error',text:`Error al consultar el registro de llaves: ${loanRes.error.message}`})
+            return
+        }
+        const current={...v,...(freshRes.data||{})}
+        const data=loanRes.data
+        if(!data && current.status && current.status!=='activo') {
+            setMessage({type:'error',text:`${current.license_plate} no está disponible para entrega de llaves (estado: ${current.status.replaceAll('_', ' ')}).`})
+            return
+        }
+        setVehicle(current)
         setLoan(data)
+        setForm(f=>({...f,pickup_mileage:current.total_mileage ?? ''}))
+        setMilesOk(false)
         setMessage({type:'idle',text:''})
+        setReturnMiles('')
         setStep(data?'return':'checkout')
     }
 
     async function checkout(e) {
         e.preventDefault()
-        if(!form.driver_name.trim()||!form.destination.trim()||!signed){
-            setMessage({type:'error',text:'Por favor complete todos los campos y firme en el recuadro.'})
+        if(!form.driver_name.trim()||!form.user_department_id||!form.destination.trim()||!signed){
+            setMessage({type:'error',text:'Complete nombre, departamento, destino y firme en el recuadro.'})
+            return
+        }
+
+        const chk=checkMileage(form.pickup_mileage,{lastKnown:vehicle.total_mileage,required:true})
+        if(chk.error) {
+            setMessage({type:'error',text:chk.error})
+            return
+        }
+        if(chk.warning && !milesOk){
+            setMilesOk(true)
+            setMessage({type:'warning',text:chk.warning+' Presione "Registrar entrega" nuevamente para confirmar.'})
             return
         }
 
@@ -89,17 +121,18 @@ export default function KeyKiosk({onDone}) {
             driver_license_num: form.driver_license_num.trim() || null,
             user_department_id: dept? dept.id : null,
             user_department: dept? dept.name : null,
-            destination: form.destination,
+            destination: form.destination.trim(),
             passenger_name: form.passenger_name.trim() || null,
             key_pickup: new Date().toISOString(),
             key_handover:null,
+            pickup_mileage: toMiles(form.pickup_mileage),
             has_signature:true,
             signature_path:path,
-            source:'manual'
+            source:'kiosk'
         }])
         setBusy(false)
         if(error) {
-            const text=error.code==='23P01'?'Ya existe un registro activo de llaves para este vehículo.':'Error al registrar la entrega de llaves: '+error.message
+            const text=error.code==='23P01'?'Este vehículo ya tiene una llave entregada que no se ha devuelto.':'Error al registrar la entrega de llaves: '+error.message
             setMessage({type:'error',text})
             return
         }
@@ -108,20 +141,28 @@ export default function KeyKiosk({onDone}) {
     }
 
     async function giveBack() {
+        const chk=checkMileage(returnMiles,{start:loan.pickup_mileage,lastKnown:vehicle.total_mileage,required:true})
+        if(chk.error) {
+            setMessage({type:'error',text:chk.error})
+            return
+        }
+        if(chk.warning && !milesOk){
+            setMilesOk(true)
+            setMessage({type:'warning',text:chk.warning+' Presione "Registrar devolución" otra vez para confirmar.'})
+            return
+        }
         setBusy(true)
-        const {data,error}=await supabase.from('key_register').update({key_handover:new Date().toISOString()}).eq('id',loan.id).is('key_handover',null).select('id')
+        const {data,error}=await supabase.from('key_register').update({key_handover:new Date().toISOString(),return_mileage:toMiles(returnMiles)}).eq('id',loan.id).is('key_handover',null).select('id')
         setBusy(false)
-
-        if(error) {
-            setMessage({type:'error',text:`Error al registrar la devolución de llaves: ${error.message}`})
+        if(error){
+            const text=error.code==='23514'?'El millaje de devolución no puede ser menor que el millaje de entrega.':'Error al registrar la devolución de llaves: '+error.message
+            setMessage({type:'error',text})
             return
         }
-
         if(!data?.length) {
-            setMessage({type:'error',text:`No se pudo registrar la devolución de llaves. Es posible que ya se haya registrado previamente.`})
+            setMessage({type:'error',text:'No se pudo registrar la devolución de llaves, es posible que ya se haya registrado.'})
             return
         }
-
         setMessage({type:'success',text:`Devolución de llaves registrada para ${vehicle.license_plate}.`})
         setStep('done')
     }
@@ -135,13 +176,13 @@ export default function KeyKiosk({onDone}) {
             {onDone && <button type="button" className="av-btn av-btn-secondary" onClick={onDone}><ArrowLeft size={16} /> Salir</button>}
             </div>
             {message.type==='error' && <div className="av-alert av-alert-error kk-msg"><AlertCircle size={16} /> {message.text}</div>}
-
+            {message.type==='warning' && <div className="av-alert af-alert-warning kk-msg"><AlertCircle size={16} /> {message.text}</div>}
             {step ==='scan' &&(
                 <section className="av-card kk-card">
-                    <h2>Escanear código QR de matrícula</h2>
+                    <h2>Escanear código QR de tablilla</h2>
                     <Scanner onCode={handleCode} paused={busy} />
                     <form className="kk-manual" onSubmit={(e)=>{e.preventDefault(); if (plateInput.trim()) handleCode(plateInput.trim())}}>
-                        <label htmlFor="kk-plate">O ingrese la matrícula manualmente:</label>
+                        <label htmlFor="kk-plate">O ingrese la tablilla manualmente:</label>
                         <div className="kk-manual-row">
                             <input id="kk-plate" type="text" autoCapitalize="characters" autoComplete="off"
                             value={plateInput} onChange={(e)=>setPlateInput(e.target.value)} />
@@ -172,7 +213,9 @@ export default function KeyKiosk({onDone}) {
                 </select></div>
                 <div className="av-field"><label htmlFor="kk-pass">Acompañante (si hay)</label><input id="kk-pass" type="text" value={form.passenger_name} onChange={set('passenger_name')} /></div>
                 <div className="av-field"><label htmlFor="kk-dest">Destino del viaje</label><input id="kk-dest" type="text" value={form.destination} onChange={set('destination')} required /></div>
-                <div className ="kk-sign"><label> Firma del conductor *</label><SignaturePad padRef={padRef} onChange={setSigned} /></div>
+                <div className="av-field"><label htmlFor="kk-out-mi">Millaje al salir *</label>
+                <input id="kk-out-mi" type="number" inputMode="numeric" min="0" value={form.pickup_mileage} onChange={e=>{set('pickup_mileage')(e);setMilesOk(false)}} /></div>
+                <div><label> Firma del conductor *</label><SignaturePad padRef={padRef} onChange={setSigned} /></div>
             </div>
             <div className="kk-actions">
                 <button type="button" className="av-btn av-btn-secondary" onClick={reset} disabled={busy}><Undo2 size={16} /> Cancelar</button>
@@ -187,6 +230,9 @@ export default function KeyKiosk({onDone}) {
                 <p className="kk-badge kk-in">DEVOLUCIÓN DE LLAVE</p>
                 <h2>Vehículo: {vehicle.license_plate} ({vehicle.manufacturer} {vehicle.model})</h2>
                 <p className="kk-loan">La tiene <strong>{loan.driver_name}</strong> desde <strong>{timePR(loan.key_pickup)}</strong></p>
+                <p className="kk-sub">Salió con {fmtMiles(loan.pickup_mileage)}</p>
+                <div className="av-field"><label htmlFor="kk-ret-mi">Millaje al devolver *</label>
+                <input id="kk-ret-mi" type="number" inputMode="numeric" min="0" value={returnMiles} onChange={e=>{setReturnMiles(e.target.value);setMilesOk(false)}} autoFocus /></div>
                 <div className="kk-actions">
                     <button type="button" className="av-btn av-btn-secondary" onClick={reset} disabled={busy}><Undo2 size={16} /> Cancelar</button>
                     <button type="button" className="av-btn av-btn-primary" onClick={giveBack} disabled={busy}>{busy? <Loader2 size={16} className="av-spin" /> : <CheckCircle2 size={16} />} Registrar devolución</button>

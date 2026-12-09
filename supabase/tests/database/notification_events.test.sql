@@ -175,7 +175,7 @@ insert into tap(line) select is(
      where source_table = 'maintenance'
      and record->>'license_plate' = 'NTF901'),
     8::bigint,
-    'Maintenance generates eight notification events'
+    'NT-UT-DB-01 Maintenance generates eight notification events'
 );
 
 insert into tap(line) select is(
@@ -183,7 +183,7 @@ insert into tap(line) select is(
      where source_table = 'incident_reports'
      and record->>'plate' = 'NTF901'),
     2::bigint,
-    'Incident reports generate two notification events'
+    'NT-UT-DB-02 Incident reports generate two notification events'
 );
 
 insert into tap(line) select is(
@@ -191,7 +191,7 @@ insert into tap(line) select is(
      where source_table = 'vehicles'
      and record->>'license_plate' = 'NTF901'),
     1::bigint,
-    'Vehicle status generates one notification event'
+    'NT-UT-DB-03 Vehicle status generates one notification event'
 );
 
 insert into tap(line) select is(
@@ -199,7 +199,7 @@ insert into tap(line) select is(
      where source_table = 'fuel_register'
      and record->>'license_plate' = 'NTF901'),
     1::bigint,
-    'High fuel consumption generates one monthly notification'
+    'NT-UT-DB-04 High fuel consumption generates one monthly notification'
 );
 
 insert into tap(line) select is(
@@ -207,7 +207,7 @@ insert into tap(line) select is(
      where coalesce(record->>'license_plate', record->>'plate') = 'NTF901'
      and status = 'pending'),
     12::bigint,
-    'All twelve notification events are queued'
+    'NT-UT-DB-05 All twelve notification events are queued'
 );
 
 insert into tap(line) select * from finish();

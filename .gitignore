@@ -145,3 +145,5 @@ vite.config.ts.timestamp-*
 # Local generated files
 /_site/
 /docs/_site/
+.DS_Store
+.DS_Store

@@ -201,6 +201,8 @@ import { supabase } from './supabaseClient'
 import './App.css'
 import Homepage from './Screens/homepage'
 import LoginPage from './Screens/loginPage'
+import WelcomePage from './Screens/WelcomePage'
+import DriverPage from './Screens/DriverPage'
 import { getAuthScreen } from './utils/login'
 
 // function Login() {
@@ -321,6 +323,7 @@ function Home({ session }) {
 export default function App() {
   const [session, setSession] = useState(null)
   const [recovering, setRecovering] = useState(false)
+  const [entryPage, setEntryPage] = useState('welcome')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
@@ -334,7 +337,32 @@ export default function App() {
 
     const screen = getAuthScreen(session, recovering)
 
-  if (screen === 'login') return <LoginPage />
+  if (screen === 'login') {
+  if (entryPage === 'welcome') {
+    return (
+      <WelcomePage
+        onLogin={() => setEntryPage('login')}
+        onDriver={() => setEntryPage('driver')}
+      />
+    )
+  }
+
+  
+  if (entryPage === 'driver') {
+    return (
+      <DriverPage
+        onBack={() => setEntryPage('welcome')}
+      />
+    )
+  }
+  
+  return (
+    <LoginPage
+      onBack={() => setEntryPage('welcome')}
+    />
+)
+
+}
   if (screen === 'recovery') return <LoginPage key="recovery" forceChange recovery />
   if (screen === 'force-change') return <LoginPage key="force-change" forceChange />
 

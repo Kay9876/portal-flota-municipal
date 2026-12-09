@@ -1,0 +1,4 @@
+[functions.send-notifications]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-notifications/index.ts"

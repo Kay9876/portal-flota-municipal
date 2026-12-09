@@ -5,7 +5,7 @@ import './addVehicle.css'
 import './addFuel.css'
 import { NO_VEHICLE,toNumber,aiValueToForm,isEmpty,validateFuel } from "../utils/fuelHelpers";
 import { normalizePlate } from "../utils/vehicleValidation";
-
+import{checkMileage, fmtMiles} from "../utils/mileage";
 
 const emptyForm = {
 vehicle_id: '',
@@ -55,7 +55,7 @@ export default function AddFuel({onDone}){
 
     async function load(){
         const [v,d,t]=await Promise.all([
-            supabase.from('vehicles').select('id,license_plate,manufacturer,model,departments(name)').order('license_plate'),
+            supabase.from('vehicles').select('id,license_plate,total_mileage,manufacturer,model,departments(name)').order('license_plate'),
             supabase.from('departments').select('id,name').order('name'),
             supabase.from('document_templates').select('id').eq('slug',TEMPLATE_SLUG).single()
             
@@ -76,6 +76,8 @@ export default function AddFuel({onDone}){
     
         const errors=useMemo(()=>validateFuel(form),[form])
         const isValid=Object.keys(errors).length===0
+        const mileageCheck=useMemo(()=>(
+            isContainer?{}:checkMileage(form.mileage,{lastKnown:selectedVehicle?.total_mileage})),[form.mileage,selectedVehicle,isContainer])
 
         const set=(key)=>(errs)=>{
             const value=errs.target.type==='checkbox' ? errs.target.checked : errs.target.value
@@ -107,6 +109,7 @@ export default function AddFuel({onDone}){
 
             setScanning(true)
             setStatus({type:'idle',text:''})
+            setScanNotice({type:'idle',text:''})
 
             try{
                 const ext=file.name.split('.').pop().toLowerCase()
@@ -168,14 +171,15 @@ export default function AddFuel({onDone}){
                         updates.requesting_department=match.departments.name
                         filled.push('requesting_department')
                     }
-    
                 }else if(plateRead){
                     notice={type:'warning',text:`No se encontró un vehículo con la tablilla ${plateRead}`}
                 }
-                else if(selectedVehicle && selectedVehicle.license_plate){
-                    notice={type:'warning',text:`No se detectó tablilla en el boleto. Se esperaba ${selectedVehicle.license_plate}`}
-                }
+            }else if(selectedVehicle && plateRead && normalizePlate(plateRead)!==normalizePlate(selectedVehicle?.license_plate)){
+                notice={type:'warning',text:`La tablilla del boleto (${plateRead}) no coincide con el vehículo seleccionado (${selectedVehicle.license_plate}).`}
+            }else if(!plateRead && selectedVehicle){
+                notice={type:'warning',text:`No se detectó tablilla en el boleto. Verifica que sea de ${selectedVehicle.license_plate}.`}
             }
+            
             
             setForm(f=>({...f,...updates}))
             setAiFields(filled)
@@ -419,6 +423,8 @@ export default function AddFuel({onDone}){
                         <Field {...fp('mileage')} label="Millaje del Vehículo">
                             <input
                                 type="number"
+                                inputMode="numeric"
+                                min="0"
                                 id="mileage"
                                 value={form.mileage}
                                 onChange={set('mileage')}
@@ -428,8 +434,11 @@ export default function AddFuel({onDone}){
                             />
                         </Field>
                     )}
-                    {isContainer && (
-                        <p>Se ha seleccionado un contenedor. Por favor ingrese la cantidad de galones.</p>
+                    {!isContainer && selectedVehicle && (
+                        <p className="af-legend">Último millaje: {fmtMiles(selectedVehicle.total_mileage)}</p>
+                    )}
+                    {mileageCheck.warning && (
+                        <div className="av-alert af-alert-warning"><AlertTriangle size={16} /> {mileageCheck.warning}</div>
                     )}
                     {isContainer && (
                         <Field {...fp('container_gallons')} label="Cantidad de Galones">

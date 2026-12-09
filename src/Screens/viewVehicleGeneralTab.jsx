@@ -172,9 +172,9 @@ const vehicleDetails = [
     ['Año', vehicle.year],
     ['Departamento', currentDepartment?.name || 'No registrado'],
     ['Estado', statusLabel],
-    ['VIN', vehicle.vin],
-    ['Millaje total', vehicle.total_mileage],
-    ['ID', vehicle.id]
+    ['Millaje total', vehicle.total_mileage?.toLocaleString('en-US')],
+    ['ID', vehicle.id],
+    ['VIN', vehicle.vin]
 ]
 
 const editableFields = [
@@ -239,7 +239,7 @@ return (
 
     <div className="vdi-details-grid">
     {vehicleDetails.map(([label, value]) => (
-        <div className="vdi-detail" key={label}>
+        <div className="vdi-detail" key={label} data-label={label}>
         <span className="vdi-label">{label}</span>
         <strong>{value ?? 'No registrado'}</strong>
         </div>

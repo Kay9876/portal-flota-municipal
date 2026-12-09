@@ -8,10 +8,11 @@ insert into tap(line) select plan(25);
 -- Test data: two departments, three vehicles (DST001 active and DST002 inactive in Dept A; DST003 in Dept B) and three users
 insert into public.departments (name) values ('DS-UT-DB Dept A'), ('DS-UT-DB Dept B');
 
-insert into public.vehicles (department_id, manufacturer, model, year, license_plate, vin, is_active) values
-((select id from public.departments where name = 'DS-UT-DB Dept A'), 'Toyota', 'Test', 2024, 'DST001', '1DS00000000000001', true),
-((select id from public.departments where name = 'DS-UT-DB Dept A'), 'Honda',  'Test', 2024, 'DST002', '1DS00000000000002', false),
-((select id from public.departments where name = 'DS-UT-DB Dept B'), 'Ford',   'Test', 2024, 'DST003', '1DS00000000000003', true);
+-- DST002 is decommissioned: a live trigger sets is_active from the vehicle status (is_active = status <> 'decomisado')
+insert into public.vehicles (department_id, manufacturer, model, year, license_plate, vin, status) values
+((select id from public.departments where name = 'DS-UT-DB Dept A'), 'Toyota', 'Test', 2024, 'DST001', '1DS00000000000001', 'activo'),
+((select id from public.departments where name = 'DS-UT-DB Dept A'), 'Honda',  'Test', 2024, 'DST002', '1DS00000000000002', 'decomisado'),
+((select id from public.departments where name = 'DS-UT-DB Dept B'), 'Ford',   'Test', 2024, 'DST003', '1DS00000000000003', 'activo');
 
 -- u1: Dept A view only | u2: no permission | u3: global viewer
 insert into auth.users (id, email, raw_user_meta_data) values

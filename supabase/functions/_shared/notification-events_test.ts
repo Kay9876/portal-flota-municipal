@@ -21,8 +21,37 @@ const maintenance = {
     created_by: null,
     department_id: 3,
 }
+Deno.test('NT-UT-EF-01 - Nueva solicitud de mantenimiento', () => {
+    expectEvents(
+        getMaintenanceEvents(null, {
+            ...maintenance,
+            priority: 'normal',
+        }),
+        ['maintenanceCreated']
+    )
+})
 
-Deno.test('N04 - Mantenimiento agendado', () => {
+Deno.test('NT-UT-EF-02 - Solicitud de mantenimiento urgente', () => {
+    expectEvents(
+        getMaintenanceEvents(null, {
+            ...maintenance,
+            priority: 'urgente',
+        }),
+        ['maintenanceUrgent']
+    )
+})
+
+Deno.test('NT-UT-EF-03 - Cambio de prioridad no genera nueva solicitud', () => {
+    expectEvents(
+        getMaintenanceEvents(
+            { ...maintenance, priority: 'normal' },
+            { ...maintenance, priority: 'urgente' }
+        ),
+        []
+    )
+})
+
+Deno.test('NT-UT-EF-04 - Mantenimiento agendado', () => {
     expectEvents(
         getMaintenanceEvents(maintenance, {
             ...maintenance,
@@ -33,7 +62,7 @@ Deno.test('N04 - Mantenimiento agendado', () => {
     )
 })
 
-Deno.test('N05 - Mantenimiento reagendado', () => {
+Deno.test('NT-UT-EF-05 - Mantenimiento reagendado', () => {
     const scheduled = {
         ...maintenance,
         status: 'agendada',
@@ -50,10 +79,10 @@ Deno.test('N05 - Mantenimiento reagendado', () => {
 })
 
 const statusChanges = [
-    ['N06', 'agendada', 'en_taller', 'maintenanceReceived'],
-    ['N07', 'en_taller', 'esperando_piezas', 'maintenanceWaitingParts'],
-    ['N08', 'en_taller', 'completada', 'maintenanceCompleted'],
-    ['N09', 'agendada', 'cancelada', 'maintenanceCancelled'],
+    ['NT-UT-EF-06', 'agendada', 'en_taller', 'maintenanceReceived'],
+    ['NT-UT-EF-07', 'en_taller', 'esperando_piezas', 'maintenanceWaitingParts'],
+    ['NT-UT-EF-08', 'en_taller', 'completada', 'maintenanceCompleted'],
+    ['NT-UT-EF-09', 'agendada', 'cancelada', 'maintenanceCancelled'],
 ]
 
 for (const [id, previous, current, event] of statusChanges) {
@@ -68,14 +97,14 @@ for (const [id, previous, current, event] of statusChanges) {
     })
 }
 
-Deno.test('N10 - Nuevo incidente', () => {
+Deno.test('NT-UT-EF-10 - Nuevo incidente', () => {
     expectEvents(
         getIncidentEvents(null, { status: 'nuevo' }),
         ['incidentCreated']
     )
 })
 
-Deno.test('N11 - Incidente revisado', () => {
+Deno.test('NT-UT-EF-11 - Incidente revisado', () => {
     expectEvents(
         getIncidentEvents(
             { status: 'nuevo' },
@@ -85,7 +114,7 @@ Deno.test('N11 - Incidente revisado', () => {
     )
 })
 
-Deno.test('N12 - Vehículo fuera de servicio', () => {
+Deno.test('NT-UT-EF-12 - Vehículo fuera de servicio', () => {
     expectEvents(
         getVehicleEvents(
             { status: 'activo' },
@@ -95,7 +124,7 @@ Deno.test('N12 - Vehículo fuera de servicio', () => {
     )
 })
 
-Deno.test('N12 - Vehículo decomisado', () => {
+Deno.test('NT-UT-EF-13 - Vehículo decomisado', () => {
     expectEvents(
         getVehicleEvents(
             { status: 'activo' },
@@ -105,14 +134,14 @@ Deno.test('N12 - Vehículo decomisado', () => {
     )
 })
 
-Deno.test('Sin cambios de mantenimiento', () => {
+Deno.test('NT-UT-EF-14 - Sin cambios de mantenimiento', () => {
     expectEvents(
         getMaintenanceEvents(maintenance, maintenance),
         []
     )
 })
 
-Deno.test('Sin cambios de incidente', () => {
+Deno.test('NT-UT-EF-15 - Sin cambios de incidente', () => {
     expectEvents(
         getIncidentEvents(
             { status: 'revisado' },
@@ -122,7 +151,7 @@ Deno.test('Sin cambios de incidente', () => {
     )
 })
 
-Deno.test('Mantenimiento regular no genera alerta de vehículo', () => {
+Deno.test('NT-UT-EF-16 - Mantenimiento regular no genera alerta de vehículo', () => {
     expectEvents(
         getVehicleEvents(
             { status: 'activo' },
@@ -132,32 +161,4 @@ Deno.test('Mantenimiento regular no genera alerta de vehículo', () => {
     )
 })
 
-Deno.test('N01 - Nueva solicitud de mantenimiento', () => {
-    expectEvents(
-        getMaintenanceEvents(null, {
-            ...maintenance,
-            priority: 'normal',
-        }),
-        ['maintenanceCreated']
-    )
-})
 
-Deno.test('N02 - Solicitud de mantenimiento urgente', () => {
-    expectEvents(
-        getMaintenanceEvents(null, {
-            ...maintenance,
-            priority: 'urgente',
-        }),
-        ['maintenanceUrgent']
-    )
-})
-
-Deno.test('Cambio de prioridad no genera nueva solicitud', () => {
-    expectEvents(
-        getMaintenanceEvents(
-            { ...maintenance, priority: 'normal' },
-            { ...maintenance, priority: 'urgente' }
-        ),
-        []
-    )
-})

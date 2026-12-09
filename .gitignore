@@ -146,3 +146,4 @@ vite.config.ts.timestamp-*
 /_site/
 /docs/_site/
 .DS_Store
+.DS_Store

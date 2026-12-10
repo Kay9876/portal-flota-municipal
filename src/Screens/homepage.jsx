@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   CarFront, TriangleAlert, Wrench, ClipboardList, Fuel, House,
   Building2, CalendarDays, KeyRound, ChartNoAxesCombined,
-  Users, Settings, LogOut, AlertCircle, Loader2, Menu, X, ChevronRight, ArrowLeft, ScanLine,QrCode
+  Users, LogOut, AlertCircle, Loader2, Menu, X, ChevronRight, ArrowLeft, ScanLine,QrCode
 } from 'lucide-react'
 import { supabase } from '../supabaseClient'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
@@ -368,7 +368,6 @@ export default function Homepage({ user, onSignOut }) {
     ? [
         { label: 'Usuarios', Icon: Users, page: 'users' },
         { label: 'Departamentos', Icon: Building2, page: 'departments' },
-        { label: 'Configuración', Icon: Settings, page: 'settings' },
         {label: 'Etiquetas de llaves QR', Icon: QrCode, page: 'keyLabels'},
       ]
     : []),
@@ -408,7 +407,7 @@ export default function Homepage({ user, onSignOut }) {
           {['profileMenu', 'profile'].includes(activePage) ? (
             <>
               <ArrowLeft size={22} />
-              <span>Mi perfil</span>
+              <span>{activePage === 'profileMenu' ? 'Mi cuenta' : 'Mi perfil'}</span>
             </>
           ) : (
             <>
@@ -509,11 +508,6 @@ export default function Homepage({ user, onSignOut }) {
       <main className="main-content">
         <header className="page-header">
           <button type="button" className="nav-toggle" onClick={toggleNav} aria-label="Mostrar u ocultar menú"><Menu size={22} /></button>
-          {['profile', 'accountSettings', 'profileMenu'].includes(activePage) && (
-            <button className="btn-ghost" onClick={() => navigate('home')}>
-              <ArrowLeft size={18} />
-            </button>
-          )}
           <div className="user-profile">
             <button type="button" 
               className="avatar"  
@@ -532,10 +526,6 @@ export default function Homepage({ user, onSignOut }) {
 
                 <button onClick={() => navigate('profile')}>
                   <Users size={18} /> Mi perfil
-                </button>
-
-                <button onClick={() => navigate('accountSettings')}>
-                  <Settings size={18} /> Configuración
                 </button>
 
                 <button onClick={onSignOut}>
@@ -599,9 +589,7 @@ export default function Homepage({ user, onSignOut }) {
             <ViewVehicles pressViewVehicle={setSelectedVehicleId} />
           )
           ) : activePage === 'departments' && isAdmin ? (<Departments />          
-          ) : activePage === 'settings' && isAdmin ? (
-            <div className="admin-panel"><h1>Configuración</h1><p>La configuración del sistema estará disponible aquí.</p></div>
-          ) : (
+          ): (
             <div className="admin-panel"><h1>{sidebarItems.find(item => item.page === activePage)?.label || 'Sección'}</h1><p>Esta pantalla todavía no está implementada. La navegación está preparada para añadir su funcionalidad sin afectar la gestión de usuarios.</p></div>
           )}
         </section>

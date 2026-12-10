@@ -6,6 +6,7 @@ const blankForm = {
   first_name: '', last_name: '', second_last_name: '', email: '', password: '',
   department_id: '', is_admin: false, is_global_viewer: false, is_director: false, is_active: true,
   can_view_vehicle: false, can_create_vehicle: false, can_update_vehicle: false,
+  can_decommission_vehicle: false, is_mechanic: false, is_kiosk: false,
 }
 
 function errorText(error) {
@@ -75,9 +76,11 @@ export default function AdminUsers({ onBack }) {
       department_id: user.department_id == null ? '' : String(user.department_id),
       is_admin: user.is_admin === true, is_global_viewer: user.is_global_viewer === true, is_director: user.is_director === true,
       is_active: user.is_active !== false,
+      is_mechanic: user.is_mechanic === true, is_kiosk: user.is_kiosk === true,
       can_view_vehicle: user.permission?.can_view_vehicle === true,
       can_create_vehicle: user.permission?.can_create_vehicle === true,
       can_update_vehicle: user.permission?.can_update_vehicle === true,
+      can_decommission_vehicle: user.permission?.can_decommission_vehicle === true,
     })
     setMessage(null)
     setPage('form')
@@ -85,7 +88,15 @@ export default function AdminUsers({ onBack }) {
 
   function updateField(event) {
     const { name, value, type, checked } = event.target
-    setForm(current => ({ ...current, [name]: type === 'checkbox' ? checked : value }))
+    setForm(current =>  {const next=
+      { ...current, [name]: type === 'checkbox' ? checked : value }
+        if(name==='is_kiosk' && checked) {
+          Object.assign(next,{
+            is_admin: false, is_global_viewer: false, is_director: false,is_mechanic: false,
+            can_view_vehicle: false, can_create_vehicle: false, can_update_vehicle: false, can_decommission_vehicle: false
+          })
+        }
+      return next})
   }
 
   async function handleSubmit(event) {
@@ -101,8 +112,9 @@ export default function AdminUsers({ onBack }) {
         second_last_name: form.second_last_name.trim(), email: form.email.trim().toLowerCase(),
         department_id: form.department_id || null, is_admin: form.is_admin,
         is_global_viewer: form.is_global_viewer, is_director: form.is_director, is_active: form.is_active,
+        is_mechanic: form.is_mechanic, is_kiosk: form.is_kiosk,
         can_view_vehicle: form.can_view_vehicle, can_create_vehicle: form.can_create_vehicle,
-        can_update_vehicle: form.can_update_vehicle,
+        can_update_vehicle: form.can_update_vehicle, can_decommission_vehicle: form.can_decommission_vehicle,
       }
       const successText = editing ? 'Los cambios del usuario se guardaron correctamente.' : 'El usuario se creó correctamente.'
       if (editing) {
@@ -162,7 +174,7 @@ export default function AdminUsers({ onBack }) {
                   return <tr key={user.id}>
                     <td><div className="admin-user-cell"><span className="admin-user-avatar">{name.slice(0, 2).toUpperCase()}</span><div><strong>{name}</strong><small>{user.id.slice(0, 8)}…</small></div></div></td>
                     <td>{user.email || '—'}</td><td>{departmentName[String(user.department_id)] || 'Sin departamento'}</td>
-                    <td><span className={`admin-role ${user.is_admin ? 'administrator' : ''}`}>{user.is_admin ? 'Administrador' : user.is_global_viewer ? 'Visor global' : user.is_director ? 'Director' : 'Usuario'}</span></td>
+                    <td><span className={`admin-role ${user.is_admin ? 'administrator' : ''}`}>{user.is_kiosk ? 'Kiosco' : user.is_admin? 'Administrador' : user.is_global_viewer ? 'Visor global' : user.is_director ? 'Director' : user.is_mechanic ? 'Mecánico' : 'Usuario'}</span></td>
                     <td><span className={`admin-state ${user.is_active === false ? 'inactive' : 'active'}`}>{user.is_active === false ? 'Inactivo' : 'Activo'}</span></td>
                     <td><button className="admin-icon-button" type="button" onClick={() => startEdit(user)} aria-label={`Editar ${name}`} title="Editar usuario"><Pencil size={17} /></button></td>
                   </tr>
@@ -186,18 +198,23 @@ export default function AdminUsers({ onBack }) {
 
           <h2 className="admin-form-section-title">Rol y estado de la cuenta</h2>
           <div className="admin-checkbox-grid">
-            <label className="admin-check"><input type="checkbox" name="is_admin" checked={form.is_admin} onChange={updateField} /><span><strong>Administrador del sistema</strong><small>Puede administrar usuarios y permisos.</small></span></label>
-            <label className="admin-check"><input type="checkbox" name="is_global_viewer" checked={form.is_global_viewer} onChange={updateField} /><span><strong>Visor global</strong><small>Puede ver información de todos los departamentos según las políticas de la base de datos.</small></span></label>
-            <label className="admin-check"><input type="checkbox" name="is_director" checked={form.is_director} onChange={updateField} /><span><strong>Director</strong><small>Puede acceder al Panel Analítico de su departamento.</small></span></label>
+            <label className="admin-check"><input type="checkbox" name="is_admin" checked={form.is_admin} onChange={updateField} disabled={form.is_kiosk} /><span><strong>Administrador del sistema</strong><small>Puede administrar usuarios y permisos.</small></span></label>
+            <label className="admin-check"><input type="checkbox" name="is_global_viewer" checked={form.is_global_viewer} onChange={updateField} disabled={form.is_kiosk} /><span><strong>Visor global</strong><small>Puede ver información de todos los departamentos según las políticas de la base de datos.</small></span></label>
+            <label className="admin-check"><input type="checkbox" name="is_director" checked={form.is_director} onChange={updateField} disabled={form.is_kiosk} /><span><strong>Director</strong><small>Puede acceder al Panel Analítico de su departamento.</small></span></label>
+            <label className="admin-check"><input type="checkbox" name="is_mechanic" checked={form.is_mechanic} onChange={updateField} disabled={form.is_kiosk} /><span><strong>Mecánico</strong><small>Puede realizar mantenimiento y reparaciones en vehículos.</small></span></label>
+            <label className="admin-check"><input type="checkbox" name="is_kiosk" checked={form.is_kiosk} onChange={updateField} /><span><strong>Cuenta de kiosco</strong><small>Solo para la tablet de llaves. Al entrar solo ve el kiosco y no puede tener otros roles ni permisos. </small></span></label>
             <label className="admin-check"><input type="checkbox" name="is_active" checked={form.is_active} onChange={updateField} /><span><strong>Cuenta activa</strong><small>Las cuentas inactivas deben bloquearse también en las políticas de acceso.</small></span></label>
           </div>
 
+          {!form.is_kiosk && (<>
           <h2 className="admin-form-section-title">Permisos de vehículos para el departamento seleccionado</h2>
           <div className="admin-checkbox-grid permissions">
             <label className="admin-check"><input type="checkbox" name="can_view_vehicle" checked={form.can_view_vehicle} onChange={updateField} /><span><strong>Ver vehículos</strong><small>Consultar vehículos del departamento.</small></span></label>
             <label className="admin-check"><input type="checkbox" name="can_create_vehicle" checked={form.can_create_vehicle} onChange={updateField} /><span><strong>Crear vehículos</strong><small>Registrar vehículos nuevos.</small></span></label>
             <label className="admin-check"><input type="checkbox" name="can_update_vehicle" checked={form.can_update_vehicle} onChange={updateField} /><span><strong>Editar vehículos</strong><small>Actualizar datos de vehículos.</small></span></label>
+            <label className="admin-check"><input type="checkbox" name="can_decommission_vehicle" checked={form.can_decommission_vehicle} onChange={updateField} /><span><strong>Decomisar vehículos</strong><small>Dar de baja vehículos del departamento. Su historial no se borra</small></span></label>
           </div>
+          </>)}
           <p className="admin-help">Los permisos por departamento se reemplazan por la selección actual al guardar. Si no seleccionas un departamento, no se asignará una fila de permisos.</p>
           <div className="admin-form-actions"><button className="admin-button secondary" type="button" onClick={() => { setPage('list'); setMessage(null) }}>Cancelar</button><button className="admin-button primary" type="submit" disabled={saving}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear usuario'}</button></div>
         </form>

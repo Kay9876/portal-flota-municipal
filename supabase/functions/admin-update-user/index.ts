@@ -43,25 +43,31 @@ Deno.serve(async (req) => {
   }
   const { data: target, error: targetError } = await admin.from('profiles').select('id,is_admin,is_active').eq('id', userId).maybeSingle()
   if (targetError || !target) return respond({ error: 'No se encontró el perfil que deseas editar.' }, 404)
-  if (target.is_admin === true && (body.is_admin !== true || body.is_active === false)) {
+  if (target.is_admin === true && (body.is_admin !== true || body.is_kiosk===true|| body.is_active === false)) {
     const { count, error: countError } = await admin.from('profiles').select('id', { count: 'exact', head: true }).eq('is_admin', true).eq('is_active', true)
     if (countError) return respond({ error: `No se pudo verificar los administradores activos: ${countError.message}` }, 500)
     if ((count || 0) <= 1) return respond({ error: 'No puedes desactivar o degradar al último administrador activo.' }, 400)
   }
-
+  const isKiosk = body.is_kiosk === true
+  if(isKiosk && userId === authData.user.id){
+    return respond({ error: 'No puedes convertir tu propia cuenta en kiosco.' }, 400)
+  }
   // Only update the email here; never modify the target user's password.
   const authUpdate: { email?: string } = { email }
   const { error: authUpdateError } = await admin.auth.admin.updateUserById(userId, authUpdate)
   if (authUpdateError) return respond({ error: `No se pudo actualizar la cuenta de autenticación: ${authUpdateError.message}` }, 400)
+  
 
   const profileUpdate = {
     first_name: firstName,
     last_name: text(body.last_name) || null,
     second_last_name: text(body.second_last_name) || null,
     department_id: departmentId,
-    is_admin: body.is_admin === true,
-    is_global_viewer: body.is_global_viewer === true,
-    ...(typeof body.is_director === 'boolean' ? { is_director: body.is_director } : {}),
+    is_admin: !isKiosk && body.is_admin === true,
+    is_global_viewer: !isKiosk && body.is_global_viewer === true,
+    is_director: !isKiosk && body.is_director === true,
+    is_mechanic: !isKiosk && body.is_mechanic === true,
+    is_kiosk:isKiosk,
     is_active: body.is_active !== false,
   }
   const { error: profileUpdateError } = await admin.from('profiles').update(profileUpdate).eq('id', userId)
@@ -69,13 +75,15 @@ Deno.serve(async (req) => {
 
   const { error: deletePermissionError } = await admin.from('user_permissions').delete().eq('user_id', userId)
   if (deletePermissionError) return respond({ error: `El perfil se guardó, pero no se pudieron actualizar los permisos: ${deletePermissionError.message}` }, 500)
-  const canView = body.can_view_vehicle === true
-  const canCreate = body.can_create_vehicle === true
-  const canUpdate = body.can_update_vehicle === true
-  if (departmentId !== null && (canView || canCreate || canUpdate)) {
+  const canView = !isKiosk && body.can_view_vehicle === true
+  const canCreate = !isKiosk && body.can_create_vehicle === true
+  const canUpdate = !isKiosk && body.can_update_vehicle === true
+  const canDecommission = !isKiosk && body.can_decommission_vehicle === true
+  if (departmentId !== null && (canView || canCreate || canUpdate || canDecommission)) {
     const { error: permissionInsertError } = await admin.from('user_permissions').insert({
       user_id: userId, department_id: departmentId,
       can_view_vehicle: canView, can_create_vehicle: canCreate, can_update_vehicle: canUpdate,
+      can_decommission_vehicle: canDecommission,
       granted_by: authData.user.id,
     })
     if (permissionInsertError) return respond({ error: `El perfil se guardó, pero no se pudieron guardar los permisos: ${permissionInsertError.message}` }, 500)

@@ -9,6 +9,7 @@ import { supabase } from '../supabaseClient'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import escudoVA from 'url:../assets/escudoVA.png'
 import AddVehicle from './addVehicle'
+import { canCreateVehicle } from '../utils/vehicleList'
 import AdminUsers from './adminIT/AdminUsers'
 import AddFuel from './addFuel'
 import ViewVehicles from './viewVehicles'
@@ -52,6 +53,7 @@ const quickActions = [
   { label: 'Registrar combustible', Icon: Fuel, page: 'addFuel' },
   { label: 'Registrar mantenimiento', Icon: Wrench, page: 'reportIssue' },
   { label: 'Registrar incidente', Icon: TriangleAlert, page: 'incidentReport' },
+  { label: 'Añadir vehículo', Icon: CarFront, page: 'addVehicle' },
   { label: 'Registrar llaves', Icon: KeyRound, page: 'keys' },
 ]
 
@@ -97,12 +99,12 @@ function plural(n, one, many) {
 
 
 // Shortcuts block ("Accesos rápidos").
-function HomeShortcuts({ onNavigate }) {
+function HomeShortcuts({ onNavigate, canAddVehicle }) {
   return (
     <div className="hd">
       <h2 className="hd-heading hd-heading-first">Accesos rápidos</h2>
       <div className="hd-shortcuts">
-        {quickActions.map(({ label, description, Icon, page }) => (
+      {quickActions.filter(a => a.page !== 'addVehicle' || canAddVehicle).map(({ label, description, Icon, page }) => (
           <button
             key={label}
             type="button"
@@ -321,6 +323,7 @@ export default function Homepage({ user, onSignOut }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [showAddVehicle, setShowAddVehicle] = useState(false)
+  const [canAddVehicle, setCanAddVehicle] = useState(false)
   const [selectedVehicleId,setSelectedVehicleId] = useState(null)
   const [navCollapsed, setNavCollapsed] = useState(()=>{try{return localStorage.getItem('navCollapsed')==='1'}catch{return false}})
   function toggleNav() {
@@ -342,6 +345,18 @@ export default function Homepage({ user, onSignOut }) {
     loadProfile()
     return () => { alive = false }
   }, [user.id])
+
+  useEffect(() => {
+    if (!profile) { setCanAddVehicle(false); return }
+    let alive = true
+    async function loadCanAddVehicle() {
+      const { data } = await supabase.from('user_permissions').select('id').eq('user_id', user.id).eq('can_create_vehicle', true).limit(1)
+      if (alive) setCanAddVehicle(canCreateVehicle(data, profile))
+    }
+    loadCanAddVehicle()
+    return () => { alive = false }
+  }, [user.id, profile])
+
 
   const isAdmin = profile?.is_admin === true && profile?.is_active !== false
   const isAuditor = profile?.is_active === true && (profile?.is_global_viewer === true || profile?.is_director === true)
@@ -557,7 +572,7 @@ export default function Homepage({ user, onSignOut }) {
           ) : activePage === 'home' ? (
             <>
               <div className="section-heading"><div><h1>Resumen de la Flota</h1><p className="admin-subtitle">Bienvenido/a, {displayName}</p></div><span>{new Date().toLocaleDateString('es-PR', { year: 'numeric', month: 'long', day: 'numeric' })}</span></div>
-              <HomeShortcuts onNavigate={navigate} />
+              <HomeShortcuts canAddVehicle={canAddVehicle} onNavigate={page => { navigate(page === 'addVehicle' ? 'home' : page); if (page === 'addVehicle') setShowAddVehicle(true) }} />
               {isAdmin && <div className="hd-between"><div className="admin-shortcut"><div><strong>Administración del sistema</strong><p>Gestiona cuentas y permisos de acceso.</p></div><button className="admin-button primary" type="button" onClick={() => navigate('users')}><Users size={17} /> Gestionar usuarios</button></div></div>}
               <HomeFleetToday />
             </>

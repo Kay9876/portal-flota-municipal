@@ -16,7 +16,7 @@ export default function Departments() {
 
     const { data, error } = await supabase
       .from('departments')
-      .select('id, name, created_at')
+      .select('name, created_at')
       .order('name', { ascending: true })
 
     if (error) {
@@ -158,7 +158,6 @@ export default function Departments() {
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>ID</th>
                   <th>Nombre</th>
                   <th>Fecha de creación</th>
                 </tr>
@@ -167,7 +166,6 @@ export default function Departments() {
               <tbody>
                 {departments.map(department => (
                   <tr key={department.id}>
-                    <td>{department.id}</td>
                     <td>{department.name}</td>
                     <td>
                       {department.created_at

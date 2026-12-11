@@ -19,8 +19,27 @@ function errorText(error) {
 
 async function invokeAdminFunction(name, body) {
   const { data, error } = await supabase.functions.invoke(name, { body })
-  if (error) throw new Error(error.message || `No se pudo ejecutar ${name}.`)
+
+  if (error) {
+    let message = `No se pudo ejecutar ${name}.`
+
+    if (error.context instanceof Response) {
+      try {
+        const errorBody = await error.context.json()
+
+        if (typeof errorBody?.error === 'string' && errorBody.error) {
+          message = errorBody.error
+        }
+      } catch {
+        // Keep the default Spanish error message.
+      }
+    }
+
+    throw new Error(message)
+  }
+
   if (data?.error) throw new Error(data.error)
+
   return data
 }
 

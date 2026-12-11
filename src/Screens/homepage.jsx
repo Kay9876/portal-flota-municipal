@@ -52,7 +52,7 @@ const quickActions = [
   { label: 'Registrar combustible', Icon: Fuel, page: 'addFuel' },
   { label: 'Registrar mantenimiento', Icon: Wrench, page: 'reportIssue' },
   { label: 'Registrar incidente', Icon: TriangleAlert, page: 'incidentReport' },
-  { label: 'Entregar ó Recibir Llaves', Icon: ScanLine, page: 'keyKiosk' },
+  { label: 'Registrar llaves', Icon: KeyRound, page: 'keys' },
 ]
 
 

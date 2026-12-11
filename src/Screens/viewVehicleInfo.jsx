@@ -8,6 +8,7 @@ import VehicleGeneralTab from './viewVehicleGeneralTab'
 import DecommissionControl from './decommissionControl'
 import {VEHICLE_STATUS, shortDate, statusOf} from '../utils/vehicleStatus'
 import './viewVehicleInfo.css'
+import {exportTablePdf} from '../utils/exportPdf'
 
 const PHOTO_BUCKET = 'vehicle-photos'
 const dateText = (value) => (value ? shortDate(value) : '—')
@@ -54,6 +55,10 @@ export default function ViewVehicleInfo({ vehicleId, onBack }) {
   const [documents, setDocuments] = useState([])
   const [documentsLoading, setDocumentsLoading] = useState(false)
   const [documentsError, setDocumentsError] = useState('')
+
+  const [incidents, setIncidents] = useState([])
+  const [incidentsLoading, setIncidentsLoading] = useState(false)
+  const [incidentsError, setIncidentsError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -354,7 +359,32 @@ useEffect(() => {
   }
 }, [activeTab, vehicleId])
 
+useEffect(() => {
+    if(activeTab !== 'Incidentes' || !vehicle?.license_plate) return
 
+    let cancelled = false
+    async function loadIncidents(){
+        setIncidentsLoading(true)
+        setIncidentsError('')
+
+        const {data,error} = await supabase.from('incident_reports')
+        .select('*')
+        .ilike('plate', vehicle.license_plate.trim())
+        .order('created_at', {ascending: false})
+      
+        if(cancelled) return
+
+        if(error){
+          setIncidentsError(`No se pudieron cargar los reportes de incidentes: ${error.message}`)
+        } else{
+          setIncidents(data || [])
+        }
+        setIncidentsLoading(false)
+    }
+    loadIncidents()
+
+    return () => {cancelled=true}
+}, [activeTab, vehicle?.license_plate])
 
   const departmentName =
     vehicle?.departments?.name ??
@@ -448,6 +478,7 @@ useEffect(() => {
               'Combustible',
               'Mantenimiento',
               'Llaves',
+              'Incidentes',
               'Documentos',
             ].map((tab) => (
               <button
@@ -461,6 +492,20 @@ useEffect(() => {
               </button>
             ))}
           </nav>
+
+          {activeTab !== 'General' && activeTab!=='Documentos' &&(
+            <button
+              type="button"
+              className="vdi-back-button"
+              onClick={() => {
+                const table = document.querySelector('.vdi .table-wrap table')
+                if (table) {
+                  exportTablePdf(table, `${vehicle.license_plate} - ${activeTab}`, `${vehicle.license_plate}_${activeTab.replace(/\s+/g, '_')}.pdf`)
+              }}}
+              >
+                Exportar PDF
+              </button>
+          )}
 
           {activeTab === 'General' && (
             <VehicleGeneralTab
@@ -721,6 +766,44 @@ useEffect(() => {
             )}
           </section>
         )}
+
+        {activeTab === 'Incidentes' && (
+          <section className="card">
+            <h2>Incidentes reportados</h2>
+            {incidentsLoading && <p className="empty">Cargando incidentes...</p>}
+            {incidentsError && (
+              <p className="msg error" role="alert">{incidentsError}</p>
+            )}
+            {!incidentsLoading && !incidentsError && incidents.length === 0 && (
+              <p className="empty">
+                No hay incidentes reportados para este vehículo.
+              </p>
+            )}
+            {!incidentsLoading && !incidentsError && incidents.length > 0 && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Descripción</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {incidents.map((record) => (
+                      <tr key={record.id}>
+                        <td>{timeText(record.created_at)}</td>
+                        <td>{record.description || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )
+            
+          
+            }
 
 
         {activeTab === 'Documentos' && (

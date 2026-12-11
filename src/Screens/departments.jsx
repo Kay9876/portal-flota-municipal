@@ -16,7 +16,7 @@ export default function Departments() {
 
     const { data, error } = await supabase
       .from('departments')
-      .select('name, created_at')
+      .select('id, name, created_at')
       .order('name', { ascending: true })
 
     if (error) {
@@ -74,13 +74,13 @@ export default function Departments() {
       })
     } else {
       setDepartmentName('')
+      await loadDepartments()
+
       setMessage({
         type: 'success',
         text: 'Departamento creado correctamente.',
       })
-      await loadDepartments()
     }
-
     setSaving(false)
   }
 

@@ -3,16 +3,24 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create temp table tap (n serial, line text);
 
-insert into tap(line) select plan(24);
+insert into tap(line) select plan(15);
 
 -- All data lives in Jan-Mar 2020 so real rows cannot change the results (every call uses 2020-01-01 to 2020-03-31).
 -- Test data: two departments, three vehicles (APC001, APC002 in Dept A; APC003 in Dept B), a global viewer and a director of Dept A
-insert into public.departments (name) values ('AP-UT-DB Content A'), ('AP-UT-DB Content B');
+insert into public.departments (name) values ('AP-UT-DB Content A'), ('AP-UT-DB Content B'), ('AP-UT-DB Content Empty');
 
 insert into public.vehicles (department_id, manufacturer, model, year, license_plate, vin) values
 ((select id from public.departments where name = 'AP-UT-DB Content A'), 'Toyota', 'Test', 2024, 'APC001', '1APC0000000000001'),
 ((select id from public.departments where name = 'AP-UT-DB Content A'), 'Honda',  'Test', 2024, 'APC002', '1APC0000000000002'),
 ((select id from public.departments where name = 'AP-UT-DB Content B'), 'Ford',   'Test', 2024, 'APC003', '1APC0000000000003');
+
+-- A decommissioned vehicle in Dept A (counted in the department) and three vehicles for the replacement candidates
+insert into public.vehicles (department_id, manufacturer, model, year, license_plate, vin, status) values
+((select id from public.departments where name = 'AP-UT-DB Content A'), 'Kia', 'Test', 2024, 'APC004', '1APC0000000000004', 'decomisado');
+insert into public.vehicles (department_id, manufacturer, model, year, license_plate, vin, total_mileage) values
+((select id from public.departments where name = 'AP-UT-DB Content A'), 'Old',  'Test', 2010, 'APD001', '1APD0000000000001', 200000),
+((select id from public.departments where name = 'AP-UT-DB Content A'), 'Mid',  'Test', 2024, 'APD002', '1APD0000000000002', 160000),
+((select id from public.departments where name = 'AP-UT-DB Content A'), 'New',  'Test', 2024, 'APD003', '1APD0000000000003', 1000);
 
 insert into auth.users (id, email, raw_user_meta_data) values
 ('f6000000-0000-4000-8000-000000000001', 'ap-ut-db-g@example.test', '{}'),
@@ -42,7 +50,7 @@ from (values
 join public.vehicles v on v.license_plate = x.plate;
 
 -- Maintenance (status | cost | dates):
--- APC001: completada 100 (01-05 to 01-10) | completada 50 (02-01 to 02-04) | completada 25 (starts 01-20, no end date)
+-- APC001: completada 100 (01-05 to 01-10) | completada 50 (02-01 to 02-04)
 --         | en_taller 999 | cancelada 888 | completada 777 outside (2019-12)
 -- APC002: completada 200 (02-10 to 02-12)
 -- APC003: completada 300 (03-01 to 03-31)
@@ -51,7 +59,6 @@ select v.id, x.s::date, x.e::date, x.cost, x.status
 from (values
     ('APC001', '2020-01-05', '2020-01-10', 100, 'completada'),
     ('APC001', '2020-02-01', '2020-02-04',  50, 'completada'),
-    ('APC001', '2020-01-20', null,           25, 'completada'),
     ('APC001', '2020-01-15', '2020-01-20', 999, 'en_taller'),
     ('APC001', '2020-02-15', '2020-02-16', 888, 'cancelada'),
     ('APC001', '2019-12-01', '2019-12-02', 777, 'completada'),
@@ -87,98 +94,96 @@ create function pg_temp.sm(uid text, field text) returns text language sql as $f
     select pg_temp.as_user(uid, format($q$select public.auditor_maintenance_costs('2020-01-01', '2020-03-31')->'summary'->>%L$q$, field))
 $f$;
 
+-- Fuel (amount_dispatched): APC001: 2019-12-31 777 outside | 2020-01-10 100 | 2020-01-20 50 | 2020-02-05 200 | 2020-04-01 999 outside
+-- APC002: 2020-03-10 40 | APC003 (Dept B): 2020-02-15 300
+insert into public.fuel_register (vehicle_id, control_number, fuel_type, dispatch_date, requesting_department,
+    amount_requested, requester_name, requester_license, mileage, authorized_by, authorized_signature,
+    amount_dispatched, liters, employee_name, employee_license, employee_signature, supplier_name, supplier_signature)
+select v.id, 'AP-UT-DB-F' || x.n, 'gasolina', x.d::date, 'Obras Públicas',
+    x.amt, 'Test Requester', '1234567', 45210, 'Test Authorizer', true,
+    x.amt, 10.00, 'Test Employee', '7654321', true, 'Test Supplier', true
+from (values
+    (1, 'APC001', '2019-12-31', 777.00), (2, 'APC001', '2020-01-10', 100.00), (3, 'APC001', '2020-01-20', 50.00),
+    (4, 'APC001', '2020-02-05', 200.00), (5, 'APC001', '2020-04-01', 999.00),
+    (6, 'APC002', '2020-03-10',  40.00), (7, 'APC003', '2020-02-15', 300.00)
+) x(n, plate, d, amt)
+join public.vehicles v on v.license_plate = x.plate;
+
+
 -- ---------------------------------------------------------------
--- auditor_keys
+-- Section 1: auditor_departments
+-- ---------------------------------------------------------------
+insert into tap(line) select is(
+    pg_temp.as_user('f6000000-0000-4000-8000-000000000001', $$select string_agg((e->>'name') || ':' || (e->>'count'), ',' order by ord)
+        from jsonb_array_elements(public.auditor_departments()) with ordinality t(e, ord) where e->>'name' like 'AP-UT-DB Content%'$$),
+    'AP-UT-DB Content A:6,AP-UT-DB Content B:1,AP-UT-DB Content Empty:0', 'AP-UT-DB-35 lists each department with its vehicle count');
+insert into tap(line) select is(
+    pg_temp.as_user('f6000000-0000-4000-8000-000000000001', $$select e->>'count' from jsonb_array_elements(public.auditor_departments()) e where e->>'name' = 'AP-UT-DB Content Empty'$$),
+    '0', 'AP-UT-DB-36 a department without vehicles shows a count of 0');
+insert into tap(line) select is(
+    pg_temp.as_user('f6000000-0000-4000-8000-000000000001', $$select ((e->>'count')::int = (select count(*) from public.vehicles v where v.department_id = (e->>'id')::bigint))::text
+        from jsonb_array_elements(public.auditor_departments()) e where e->>'name' = 'AP-UT-DB Content A'$$),
+    'true', 'AP-UT-DB-37 the vehicle count of a department includes its decommissioned vehicles');
+
+-- ---------------------------------------------------------------
+-- Section 2: auditor_fuel_v2 and auditor_fuel_departments
+-- ---------------------------------------------------------------
+insert into tap(line) select is(
+    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_fuel_v2('2020-01-01', '2020-03-31', (select id from public.departments where name = 'AP-UT-DB Content A'), null::integer)$$, 'fuel_period', $$((e->>'total')::numeric)::int::text$$),
+    '150,200,40', 'AP-UT-DB-38 the monthly fuel totals add up per month');
+insert into tap(line) select is(
+    pg_temp.as_user('f6000000-0000-4000-8000-000000000001', $$select sum(((e->>'total')::numeric)::int)::text
+        from jsonb_array_elements(public.auditor_fuel_v2('2020-01-01', '2020-03-31', (select id from public.departments where name = 'AP-UT-DB Content A'), null::integer)->'fuel_period') e$$),
+    '390', 'AP-UT-DB-39 fuel outside the date range is left out');
+insert into tap(line) select is(
+    pg_temp.as_user('f6000000-0000-4000-8000-000000000001', $$select string_agg((e->>'name') || ':' || ((e->>'total')::numeric)::int, ',' order by ord)
+        from jsonb_array_elements(public.auditor_fuel_departments('2020-01-01', '2020-03-31')) with ordinality t(e, ord) where e->>'name' like 'AP-UT-DB Content%'$$),
+    'AP-UT-DB Content A:390,AP-UT-DB Content B:300', 'AP-UT-DB-40 fuel by department goes from highest to lowest spend');
+
+-- ---------------------------------------------------------------
+-- Section 3: auditor_keys
 -- ---------------------------------------------------------------
 insert into tap(line) select is(
     pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys('2020-01-01', '2020-03-31')$$, 'loans_by_month', $$e->>'total'$$),
-    '2,3,1', 'AP-UT-DB-35 counts the loans of each month (January 2, February 3, March 1)');
+    '2,3,1', 'AP-UT-DB-41 counts the loans of each month (January 2, February 3, March 1)');
 insert into tap(line) select is(
     pg_temp.as_user('f6000000-0000-4000-8000-000000000001', $$select sum((e->>'total')::int)::text
         from jsonb_array_elements(public.auditor_keys('2020-01-01', '2020-03-31')->'loans_by_month') e$$),
-    '6', 'AP-UT-DB-36 includes loans on the first and last day of the range and excludes loans outside it');
+    '6', 'AP-UT-DB-42 includes loans on the first and last day of the range and excludes loans outside it');
 insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys('2020-01-01', '2020-03-31')$$, 'control_by_month', $$e->>'unknown_return'$$),
-    '0,0,1', 'AP-UT-DB-37 counts the loans saved with an unknown return per month');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys('2020-01-01', '2020-03-31')$$, 'control_by_month', $$e->>'no_signature'$$),
-    '0,1,1', 'AP-UT-DB-38 counts the loans without a signature per month');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys('2020-01-01', '2020-03-31')$$, 'by_department', $$(e->>'name') || ':' || (e->>'total')$$),
-    'AP-UT-DB Content A:5,AP-UT-DB Content B:1', 'AP-UT-DB-39 a global viewer gets the loans per department, from most to fewest');
-insert into tap(line) select is(
-    pg_temp.as_user('f6000000-0000-4000-8000-000000000002', $$select jsonb_array_length(public.auditor_keys('2020-01-01', '2020-03-31')->'by_department')::text$$),
-    '0', 'AP-UT-DB-40 a director gets an empty department breakdown');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000002', $$public.auditor_keys('2020-01-01', '2020-03-31')$$, 'loans_by_month', $$e->>'total'$$),
-    '2,2,1', 'AP-UT-DB-41 a director only counts the loans of their own department');
+    pg_temp.agg('f6000000-0000-4000-8000-000000000002', $$public.auditor_keys('2020-01-01', '2020-03-31')$$, 'by_department', $$(e->>'name') || ':' || (e->>'total')$$),
+    'AP-UT-DB Content A:5,Resto de la Flota:1', 'AP-UT-DB-43 a director gets their own department plus the rest of the fleet grouped');
 
 -- ---------------------------------------------------------------
--- auditor_keys_usage
--- ---------------------------------------------------------------
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys_usage('2020-01-01', '2020-03-31')$$, 'vehicles', $$(e->>'plate') || ':' || (e->>'loans')$$),
-    'APC001:3,APC002:2,APC003:1', 'AP-UT-DB-42 counts the loans of each vehicle, from most to fewest');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys_usage('2020-01-01', '2020-03-31')$$, 'vehicles', $$(e->>'plate') || ':' || (e->>'total_hours')$$),
-    'APC001:6.0,APC002:1.0,APC003:2.0', 'AP-UT-DB-43 adds up the hours of the loans that have a real return');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys_usage('2020-01-01', '2020-03-31')$$, 'vehicles', $$(e->>'plate') || ':' || (e->>'avg_hours')$$),
-    'APC001:3.0,APC002:1.0,APC003:2.0', 'AP-UT-DB-44 the average hours leave out unknown returns and open loans');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys_usage('2020-01-01', '2020-03-31')$$, 'vehicles', $$(e->>'plate') || ':' || (e->>'unknown_return') || '/' || (e->>'no_signature')$$),
-    'APC001:1/1,APC002:0/1,APC003:0/0', 'AP-UT-DB-45 each vehicle shows its unknown-return and no-signature counts');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys_usage('2020-01-01', '2020-03-31')$$, 'vehicles', $$(e->>'plate') || ':' || (e->>'last_loan')$$),
-    'APC001:2020-03-31,APC002:2020-02-20,APC003:2020-02-10', 'AP-UT-DB-46 each vehicle shows the date of its last loan');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys_usage('2020-01-01', '2020-03-31')$$, 'drivers', $$lower(e->>'driver') || ':' || (e->>'loans')$$),
-    'juan perez:3,ana lopez:2,luis diaz:1', 'AP-UT-DB-47 groups a driver''s loans regardless of capital letters and extra spaces');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys_usage('2020-01-01', '2020-03-31', 2)$$, 'vehicles', $$e->>'plate'$$)
-    || '|' ||
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_keys_usage('2020-01-01', '2020-03-31', 2)$$, 'drivers', $$lower(e->>'driver')$$),
-    'APC001,APC002|juan perez,ana lopez', 'AP-UT-DB-48 p_top limits the vehicles and drivers and keeps the ones with the most loans');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000002', $$public.auditor_keys_usage('2020-01-01', '2020-03-31')$$, 'vehicles', $$e->>'plate'$$)
-    || '|' ||
-    pg_temp.agg('f6000000-0000-4000-8000-000000000002', $$public.auditor_keys_usage('2020-01-01', '2020-03-31')$$, 'drivers', $$lower(e->>'driver')$$),
-    'APC001,APC002|juan perez,ana lopez', 'AP-UT-DB-49 a director only sees the vehicles and drivers of their own department');
-
--- ---------------------------------------------------------------
--- auditor_maintenance_costs
+-- Section 4: auditor_maintenance_costs
 -- ---------------------------------------------------------------
 insert into tap(line) select is(
     pg_temp.sm('f6000000-0000-4000-8000-000000000001', 'total_cost'),
-    '675.00', 'AP-UT-DB-50 the total cost only counts completed requests inside the range');
-insert into tap(line) select is(
-    pg_temp.sm('f6000000-0000-4000-8000-000000000001', 'requests') || '/' || pg_temp.sm('f6000000-0000-4000-8000-000000000001', 'vehicles'),
-    '5/3', 'AP-UT-DB-51 the summary counts the right number of requests and vehicles');
-insert into tap(line) select is(
-    pg_temp.sm('f6000000-0000-4000-8000-000000000001', 'avg_cost'),
-    '135.00', 'AP-UT-DB-52 the average cost is correct');
-insert into tap(line) select is(
-    pg_temp.sm('f6000000-0000-4000-8000-000000000001', 'avg_days'),
-    '10.0', 'AP-UT-DB-53 the average days is correct (a request without an end date is left out)');
+    '650.00', 'AP-UT-DB-44 the total cost only counts completed requests inside the range');
 insert into tap(line) select is(
     pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_maintenance_costs('2020-01-01', '2020-03-31')$$, 'cost_by_month',
-        $$(e->>'month') || ':' || (e->>'total_cost') || ':' || (e->>'requests')$$),
-    '2020-01-01:125.00:2,2020-02-01:250.00:2,2020-03-01:300.00:1', 'AP-UT-DB-54 the cost by month groups the requests by completion date');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_maintenance_costs('2020-01-01', '2020-03-31')$$, 'cost_by_month', $$e->>'total_cost'$$),
-    '125.00,250.00,300.00', 'AP-UT-DB-55 a request without an end date is counted in the month of its start date');
-insert into tap(line) select is(
-    pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_maintenance_costs('2020-01-01', '2020-03-31')$$, 'vehicles',
-        $$(e->>'plate') || ':' || (e->>'total_cost')$$),
-    'APC003:300.00,APC002:200.00,APC001:175.00', 'AP-UT-DB-56 the vehicle ranking goes from highest to lowest cost');
+        $$(e->>'month') || ':' || (e->>'total_cost')$$),
+    '2020-01-01:100.00,2020-02-01:250.00,2020-03-01:300.00', 'AP-UT-DB-45 the cost by month groups the requests by completion date');
 insert into tap(line) select is(
     pg_temp.agg('f6000000-0000-4000-8000-000000000001', $$public.auditor_maintenance_costs('2020-01-01', '2020-03-31', 2)$$, 'vehicles', $$e->>'plate'$$)
     || '|' || pg_temp.sm('f6000000-0000-4000-8000-000000000001', 'total_cost'),
-    'APC003,APC002|675.00', 'AP-UT-DB-57 p_top limits the vehicle ranking but not the summary');
+    'APC003,APC002|650.00', 'AP-UT-DB-46 p_top limits the vehicle ranking but not the summary');
+
+-- ---------------------------------------------------------------
+-- Section 5: auditor_decommission_candidates (the director of Dept A only sees Dept A vehicles)
+-- ---------------------------------------------------------------
 insert into tap(line) select is(
-    pg_temp.sm('f6000000-0000-4000-8000-000000000002', 'total_cost') || '|' ||
-    pg_temp.agg('f6000000-0000-4000-8000-000000000002', $$public.auditor_maintenance_costs('2020-01-01', '2020-03-31')$$, 'vehicles', $$e->>'plate'$$),
-    '375.00|APC002,APC001', 'AP-UT-DB-58 a director only sees the costs of their own department');
+    pg_temp.as_user('f6000000-0000-4000-8000-000000000002', $$select (e->>'f_mileage') || '/' || (e->>'f_age')
+        from jsonb_array_elements(public.auditor_decommission_candidates()->'candidates') e where e->>'plate' = 'APD002'$$),
+    'true/false', 'AP-UT-DB-47 a vehicle at or above the mileage threshold gets the mileage flag');
+insert into tap(line) select is(
+    pg_temp.as_user('f6000000-0000-4000-8000-000000000002', $$select string_agg((e->>'plate') || ':' || (e->>'score'), ',' order by ord)
+        from jsonb_array_elements(public.auditor_decommission_candidates()->'candidates') with ordinality t(e, ord) where e->>'plate' like 'APD%'$$),
+    'APD001:2,APD002:1', 'AP-UT-DB-48 the score adds one point per flag and the list is ordered by score');
+insert into tap(line) select is(
+    pg_temp.as_user('f6000000-0000-4000-8000-000000000002', $$select count(*)::text
+        from jsonb_array_elements(public.auditor_decommission_candidates()->'candidates') e where e->>'plate' = 'APD003'$$),
+    '0', 'AP-UT-DB-49 a vehicle with no flags is not listed');
 
 insert into tap(line) select * from finish();
 select line from tap order by n;

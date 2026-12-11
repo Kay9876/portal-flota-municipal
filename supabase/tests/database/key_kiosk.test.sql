@@ -146,7 +146,7 @@ insert into tap(line) select is(
 -- ---------------------------------------------------------------
 insert into tap(line) select is(
     pg_temp.as_user('f2000000-0000-4000-8000-000000000001',
-        $$update public.key_register set key_handover = '2026-04-03 12:00-04'
+        $$update public.key_register set key_handover = now()
           where driver_name = 'KK-UT-DB open A' and key_handover is null$$),
     '1', 'KK-UT-DB-16 a kiosk account can return an open key');
 insert into tap(line) select is(
@@ -162,7 +162,7 @@ insert into tap(line) select is(
 insert into tap(line) select is(
     pg_temp.as_user('f2000000-0000-4000-8000-000000000001',
         $$update public.key_register set driver_name = 'KK-UT-DB edited name' where driver_name = 'KK-UT-DB open B'$$),
-    '0', 'KK-UT-DB-19 a kiosk account cannot edit other fields of an open loan');
+    '42501', 'KK-UT-DB-19 a kiosk account cannot edit other fields of an open loan');
 
 -- ---------------------------------------------------------------
 -- F. Least privilege

@@ -3,7 +3,7 @@ import {supabase} from '../supabaseClient'
 import {Ban, RotateCcw, Loader2, CheckCircle2} from 'lucide-react'
 
 export default function DecommissionControl({vehicle, onChanged}){
-    const [perm, setPerm]=useState({admin: false, decommision: false})
+    const [perm, setPerm]=useState({decommision: false})
     const [mode, setMode]=useState(null)
     const [reason, setReason]=useState('')
     const [busy, setBusy]=useState(false)
@@ -15,20 +15,20 @@ export default function DecommissionControl({vehicle, onChanged}){
             const {data:{user}}=await supabase.auth.getUser()
             if(!user) return
             const[profile,permissions]=await Promise.all([
-                supabase.from('profiles').select('is_active,is_admin').eq('id',user.id).maybeSingle(),
-                supabase.from('user_permissions').select('id').eq('user_id',user.id).eq('department_id',vehicle.department_id).eq('can_decommission_vehicle', true).limit(1)
+                supabase.from('profiles').select('is_active,is_global_viewer').eq('id',user.id).maybeSingle(),
+                supabase.from('user_permissions').select('id').eq('user_id',user.id).eq('can_decommission_vehicle', true).limit(1)
             ])
             if(!alive) return
             const active=profile.data?.is_active===true
-            setPerm({admin: active && profile.data?.is_admin===true, decommision: active && (permissions.data?.length??0)>0})
+            setPerm({decommision : active && profile.data?.is_global_viewer===true && (permissions.data?.length??0)>0})
         }
         checkPermission()
         return ()=>{alive=false}
     }, [vehicle.department_id])
 
     const isDecommissioned=vehicle.status==='decomisado'
-    const showDecommission=!isDecommissioned&&(perm.admin||perm.decommision)
-    const showReactivate=isDecommissioned&&(perm.admin)
+    const showDecommission=!isDecommissioned&&(perm.decommision)
+    const showReactivate=isDecommissioned&&(perm.decommision)
     if(!showDecommission&&!showReactivate) return null
 
     function close(){
@@ -47,7 +47,7 @@ export default function DecommissionControl({vehicle, onChanged}){
         setBusy(true)
         const{error: rpcError}= mode ==='decommission' ?
             await supabase.rpc('fm_decommission_vehicle',{p_vehicle: vehicle.id, p_reason: reason.trim()})
-            : await supabase.from('vehicles').update({status: 'activo'}).eq('id', vehicle.id)
+            : await supabase.rpc('fm_reactivate_vehicle',{p_vehicle: vehicle.id})
         setBusy(false)
         if(rpcError){
             setError(rpcError.message)

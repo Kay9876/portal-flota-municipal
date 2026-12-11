@@ -310,10 +310,7 @@ function HomeFleetToday() {
 const baseSidebarItems = [
   { label: 'Inicio', Icon: House, page: 'home' },
   { label: 'Vehículos', Icon: CarFront, page: 'vehicles' },
-  { label: 'Registros diarios', Icon: CalendarDays, page: 'daily' },
-  { label: 'Recibos de combustible', Icon: Fuel, page: 'addFuel' },
   { label: 'Mantenimiento', Icon: Wrench, page: 'maintenance' },
-  { label: 'Llaves', Icon: KeyRound, page: 'keys' },
 ]
 
 export default function Homepage({ user, onSignOut }) {

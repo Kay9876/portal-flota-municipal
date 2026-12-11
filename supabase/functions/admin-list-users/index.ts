@@ -24,13 +24,13 @@ Deno.serve(async (req) => {
   if (callerError || callerProfile?.is_admin !== true || callerProfile.is_active === false) return respond({ error: 'Solo un administrador activo puede consultar usuarios.' }, 403)
 
   const { data: profiles, error: profilesError } = await admin.from('profiles')
-    .select('id,first_name,last_name,second_last_name,department_id,is_admin,is_global_viewer,is_director,is_active,created_at')
+    .select('id,first_name,last_name,second_last_name,department_id,is_admin,is_global_viewer,is_director,is_kiosk,is_mechanic,is_active,created_at')
     .order('created_at', { ascending: false })
   if (profilesError) return respond({ error: `No se pudieron cargar los perfiles: ${profilesError.message}` }, 500)
   const { data: departments, error: departmentsError } = await admin.from('departments').select('id,name').order('name')
   if (departmentsError) return respond({ error: `No se pudieron cargar los departamentos: ${departmentsError.message}` }, 500)
   const { data: permissionRows, error: permissionError } = await admin.from('user_permissions')
-    .select('user_id,department_id,can_view_vehicle,can_create_vehicle,can_update_vehicle')
+    .select('user_id,department_id,can_view_vehicle,can_create_vehicle,can_update_vehicle,can_decommission_vehicle')
   if (permissionError) return respond({ error: `No se pudieron cargar los permisos: ${permissionError.message}` }, 500)
 
   const authUsers: Array<{ id: string; email?: string }> = []

@@ -1,3 +1,4 @@
+
 .profile-menu {
   position: absolute;
   top: calc(100% + 12px);
@@ -38,22 +39,39 @@
 }
 
 .profile-page {
-  background: var(--white);
-  padding: 24px 20px;
-  border-radius: var(--radius-lg);
-  max-width: 600px;
-margin: 0 auto;
+  width: 100%;
+}
+
+.profile-page .profile-heading {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
 }
 
 .profile-page .profile-summary {
-  padding: 16px 0 28px;
-  gap: 6px;
+  display: flex;
+  align-items: center;
+  padding: 0 0 24px;
+  gap: 16px;
 }
 
 .profile-page .avatar {
   width: 76px;
   height: 76px;
+  flex: 0 0 76px;
   font-size: 1.5rem;
+}
+
+.profile-identity {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-identity strong {
+  color: var(--navy);
+  font-size: 1.25rem;
 }
 
 .profile-page .profile-summary p {
@@ -86,14 +104,14 @@ margin: 0 auto;
 .profile-details h2 {
   color: var(--navy);
   font-size: 1rem;
-  margin: 20px 0 8px;
+  margin: 24px 0 8px;
 }
 
 .profile-details > div {
   display: grid;
   justify-items: start;
-  gap: 4px;
-  padding: 12px 0;
+  gap: 6px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
@@ -101,4 +119,32 @@ margin: 0 auto;
 .profile-details > div > span:first-child {
   color: var(--gray);
   font-size: 0.85rem;
+}
+
+.profile-details > div:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 760px) {
+  .profile-page .profile-summary {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .profile-page .avatar {
+    width: 56px;
+    height: 56px;
+    flex-basis: 56px;
+    font-size: 1.2rem;
+  }
+
+  .profile-identity strong {
+    font-size: 1.1rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .profile-page .profile-heading {
+    display: none;
+  }
 }

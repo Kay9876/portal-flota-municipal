@@ -4,7 +4,10 @@ import { supabase } from '../supabaseClient'
 import './viewVehicles.css'
 import carPlaceholder from 'url:../assets/carplaceholder.png'
 import AddVehicle from './addVehicle'
-import { deptName, isVehicleActive, canCreateVehicle, getDepartmentOptions, filterVehicles } from '../utils/vehicleList'
+import { deptName, canCreateVehicle, getDepartmentOptions, filterVehicles } from '../utils/vehicleList'
+import { VEHICLE_STATUS, STATUS_FILTERS, OPEN_MAINTENANCE, statusOf, matchesStatusFilter,  maintenanceSummary  } from '../utils/vehicleStatus'
+
+
 
 const PHOTO_BUCKET = 'vehicle-photos'
 
@@ -15,6 +18,8 @@ export default function ViewVehicles({ pressViewVehicle }) {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [departmentId, setDepartmentId] = useState('')
+  const [statusFilter, setStatusFilter] = useState('flota')
+  const [maintByVehicle, setMaintByVehicle] = useState({})
   const [adding, setAdding] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [canCreate, setCanCreate] = useState(false)
@@ -25,12 +30,22 @@ export default function ViewVehicles({ pressViewVehicle }) {
     async function load() {
       setLoading(true)
       setError('')
-      const { data: { session } } = await supabase.auth.getSession()
-      console.log('Supabase session:', session)
+
       const { data, error } = await supabase
         .from('vehicles')
-        .select('id, department_id, manufacturer, model, year, license_plate, is_active, image_path, departments(name)')
+        .select('id, department_id, manufacturer, model, status, year, license_plate, total_mileage, is_active, image_path, departments(name)')
         .order('license_plate')
+      
+        const {data: maint} = await supabase
+        .from('maintenance')
+        .select('vehicle_id, folio,status,category,scheduled_at,start_date')
+        .in('status', OPEN_MAINTENANCE)
+        .order('created_at', { ascending: false })
+      const maintMap = {}
+      for(const m of maint || []) {
+        if(!maintMap[m.vehicle_id]) maintMap[m.vehicle_id] = m
+      }
+      setMaintByVehicle(maintMap)
       if (cancelled) return
       if (error) setError('No se pudieron cargar los vehículos: ' + error.message)
       const rows = data || []
@@ -85,7 +100,9 @@ export default function ViewVehicles({ pressViewVehicle }) {
 
   const departmentOptions = useMemo(() => getDepartmentOptions(vehicles), [vehicles])
 
-  const visible = useMemo(() => filterVehicles(vehicles, search, departmentId), [vehicles, search, departmentId])
+  const visible = useMemo(() => 
+    filterVehicles(vehicles, search, departmentId).filter((v)=>matchesStatusFilter(v,statusFilter)), 
+  [vehicles, search, departmentId,statusFilter])
 
   if (adding) {
     return (
@@ -127,7 +144,7 @@ export default function ViewVehicles({ pressViewVehicle }) {
               <input
                 id="vehicle-search"
                 type="search"
-                placeholder="Matrícula, marca, modelo…"
+                placeholder="Tablilla, marca, modelo…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -144,6 +161,16 @@ export default function ViewVehicles({ pressViewVehicle }) {
               {departmentOptions.map(([id, name]) => (
                 <option key={id} value={id}>{name}</option>
               ))}
+            </select>
+          </div>
+          <div className="vv-field">
+            <label htmlFor="vehicle-status">Estado</label>
+            <select
+              id="vehicle-status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              {STATUS_FILTERS.map((f)=>(<option key={f.key} value={f.key}>{f.label}</option>))}
             </select>
           </div>
         </div>
@@ -171,7 +198,7 @@ export default function ViewVehicles({ pressViewVehicle }) {
         {!loading && vehicles.length > 0 && visible.length === 0 && (
           <div className="vv-state">
             <Search size={28} />
-            <span>Ningún vehículo coincide con la búsqueda.</span>
+            <span>Ningún vehículo coincide con la búsqueda o el filtro.</span>
           </div>
         )}
 
@@ -182,8 +209,9 @@ export default function ViewVehicles({ pressViewVehicle }) {
                 <tr>
                   <th>Vehículo</th>
                   <th>Año</th>
-                  <th>Matrícula</th>
+                  <th>Tablilla</th>
                   <th>Departamento</th>
+                  <th>Millaje</th>
                   <th>Estado</th>
                   <th>Imagen</th>
                 </tr>
@@ -202,13 +230,19 @@ export default function ViewVehicles({ pressViewVehicle }) {
                         }
                       }}
                     >
-                   <td data-label="Vehículo">{v.manufacturer} {v.model}</td>
+                   <td data-label="Vehículo">
+                    {v.manufacturer} {v.model}
+                    {maintByVehicle[v.id] && (
+                      <span className= "vv-sub vv-sub-maint">{maintenanceSummary(maintByVehicle[v.id])}</span>
+                    )}
+                    </td>
                     <td data-label="Año">{v.year ?? '—'}</td>
-                    <td data-label="Matrícula"><span className="vv-plate">{v.license_plate}</span></td>
+                    <td data-label="Tablilla"><span className="vv-plate">{v.license_plate}</span></td>
                     <td data-label="Departamento">{deptName(v)}</td>
+                    <td data-label="Millaje">{v.total_mileage != null ? `${Number(v.total_mileage).toLocaleString('en-US')}` : '—'}</td>
                     <td data-label="Estado">
-                      <span className={'vv-pill ' + (isVehicleActive(v)? 'vv-pill-on' : 'vv-pill-off')}>
-                        {isVehicleActive(v) ? 'Activo' : 'Fuera de servicio'}
+                      <span className={'vv-pill ' + VEHICLE_STATUS[statusOf(v)].pill}>
+                        {VEHICLE_STATUS[statusOf(v)].label}
                       </span>
                     </td>
                     <td data-label="Imagen">

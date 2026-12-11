@@ -5,12 +5,30 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import VehicleGeneralTab from './viewVehicleGeneralTab'
+import DecommissionControl from './decommissionControl'
+import {VEHICLE_STATUS, shortDate, statusOf} from '../utils/vehicleStatus'
 import './viewVehicleInfo.css'
+import {exportTablePdf} from '../utils/exportPdf'
 
 const PHOTO_BUCKET = 'vehicle-photos'
+const dateText = (value) => (value ? shortDate(value) : '—')
+const timeText=(iso) =>
+  iso
+? new Date(iso).toLocaleString('es-PR', { timeZone: 'America/Puerto_Rico', day: 'numeric' , month: 'short', hour: 'numeric',minute: '2-digit' })
+: '—'
 
+const milesText=(n) => (n!=null ? Number(n).toLocaleString('en-US') : '—')
+const moneyText=(n) => (n!=null ? Number(n).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) : '—')
+const MAINTENANCE_STATUS={
+  nueva:'Nueva', agendada:'Agendada', en_taller:'En el taller',
+  esperando_piezas:'Esperando piezas', completada:'Completada', cancelada:'Cancelada'
+}
+
+const KEY_SOURCE={kiosk: 'Kiosco', manual:'Manual', papel:'Hoja escaneada'}
 export default function ViewVehicleInfo({ vehicleId, onBack }) {
   const [vehicle, setVehicle] = useState(null)
+  
+  const [reloadKey, setReloadKey] = useState(0)
   const [photoUrl, setPhotoUrl] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -19,6 +37,8 @@ export default function ViewVehicleInfo({ vehicleId, onBack }) {
   const [dailyRecords, setDailyRecords] = useState([])
   const [dailyLoading, setDailyLoading] = useState(false)
   const [dailyError, setDailyError] = useState('')
+  const [openDocError, setOpenDocError] = useState('')
+
 
   const [fuelRecords, setFuelRecords] = useState([])
   const [fuelLoading, setFuelLoading] = useState(false)
@@ -35,6 +55,10 @@ export default function ViewVehicleInfo({ vehicleId, onBack }) {
   const [documents, setDocuments] = useState([])
   const [documentsLoading, setDocumentsLoading] = useState(false)
   const [documentsError, setDocumentsError] = useState('')
+
+  const [incidents, setIncidents] = useState([])
+  const [incidentsLoading, setIncidentsLoading] = useState(false)
+  const [incidentsError, setIncidentsError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -54,10 +78,15 @@ export default function ViewVehicleInfo({ vehicleId, onBack }) {
           year,
           license_plate,
           is_active,
+          status,
+          decommissioned_at,
+          decommission_reason,
           image_path,
           department_id,
           vin,
           total_mileage,
+          vehicle_price,
+          purchase_date,
           departments(name)
         `)
         .eq('id', vehicleId)
@@ -91,7 +120,7 @@ export default function ViewVehicleInfo({ vehicleId, onBack }) {
     return () => {
       cancelled = true
     }
-  }, [vehicleId])
+  }, [vehicleId, reloadKey])
 
 
 useEffect(() => {
@@ -164,9 +193,7 @@ useEffect(() => {
       .eq('vehicle_id', vehicleId)
       .order('dispatch_date', { ascending: false })
 
-        console.log('Vehicle ID:', vehicleId)
-        console.log('Fuel data:', data)
-        console.log('Fuel error:', error)
+      
 
     if (cancelled) return
 
@@ -199,18 +226,19 @@ useEffect(() => {
       .from('maintenance')
       .select(`
         id,
+        folio,
+        status,
+        category,
+        description,
+        created_at,
         start_date,
         end_date,
-        location,
-        description,
-        cost
+        cost,
+        work_done
       `)
       .eq('vehicle_id', vehicleId)
-      .order('start_date', { ascending: false })
+      .order('created_at', { ascending: false })
 
-        console.log('Vehicle ID:', vehicleId)
-        console.log('Maintenance data:', data)
-        console.log('Maintenance error:', error)
 
     if (cancelled) return
 
@@ -253,10 +281,14 @@ useEffect(() => {
         passenger_name,
         user_department,
         key_pickup,
-        key_handover
+        key_handover,
+        return_unknown,
+        pickup_mileage,
+        return_mileage,
+        source
       `)
       .eq('vehicle_id', vehicleId)
-      .order('kr_date', { ascending: false })
+      .order('key_pickup', { ascending: false })
 
     if (cancelled) return
 
@@ -269,8 +301,7 @@ useEffect(() => {
     // }
 
     if (error) {
-    console.error('Key register error:', error.message, error.details, error.hint)
-    setKeyError(error.message)
+   setKeyError(`No se pudieron cargar los registros de llaves: ${error.message}`)
     } else {
     setKeyRecords(data || [])
     }
@@ -312,7 +343,7 @@ useEffect(() => {
     if (cancelled) return
 
     if (error) {
-      console.error('Document scans error:', error.message, error.details)
+ 
       setDocumentsError('No se pudieron cargar los documentos escaneados.')
     } else {
       setDocuments(data || [])
@@ -328,20 +359,40 @@ useEffect(() => {
   }
 }, [activeTab, vehicleId])
 
+useEffect(() => {
+    if(activeTab !== 'Incidentes' || !vehicle?.license_plate) return
 
+    let cancelled = false
+    async function loadIncidents(){
+        setIncidentsLoading(true)
+        setIncidentsError('')
+
+        const {data,error} = await supabase.from('incident_reports')
+        .select('*')
+        .ilike('plate', vehicle.license_plate.trim())
+        .order('created_at', {ascending: false})
+      
+        if(cancelled) return
+
+        if(error){
+          setIncidentsError(`No se pudieron cargar los reportes de incidentes: ${error.message}`)
+        } else{
+          setIncidents(data || [])
+        }
+        setIncidentsLoading(false)
+    }
+    loadIncidents()
+
+    return () => {cancelled=true}
+}, [activeTab, vehicle?.license_plate])
 
   const departmentName =
     vehicle?.departments?.name ??
     (vehicle ? `Departamento ${vehicle.department_id}` : '')
 
-  const isActive = vehicle?.is_active === true
-  const statusLabel =
-    vehicle?.is_active == null
-      ? 'Estado no registrado'
-      : isActive
-        ? 'Activo'
-        : 'Fuera de servicio'
-
+  const status = vehicle ? statusOf(vehicle) : null
+  const statusLabel = status ? VEHICLE_STATUS[status].label : ''
+  const pillClass = {activo: 'on', en_mantenimiento: 'maint', fuera_de_servicio: 'off', decomisado: 'gone'}[status] || 'unknown'
   return (
     <div className="vdi">
       <button
@@ -387,14 +438,7 @@ useEffect(() => {
                   {vehicle.license_plate || `Vehículo ${vehicle.id}`}
                 </h2>
 
-                <span
-                  className={`pill ${
-                    vehicle.is_active === true
-                      ? 'on'
-                      : vehicle.is_active === false
-                        ? 'off'
-                        : 'unknown'
-                  }`}
+                <span className={`pill ${pillClass}`}
                 >
                   {statusLabel}
                 </span>
@@ -410,6 +454,20 @@ useEffect(() => {
               <p className="vdi-department">
                 Departamento: {departmentName}
               </p>
+
+              {status === 'decomisado' && (
+                <p className="vdi-decommission-note">
+                  Decomisado{vehicle.decommissioned_at ? ` el ${shortDate(vehicle.decommissioned_at)}` : ''}
+                  {vehicle.decommission_reason ? `: ${vehicle.decommission_reason}` : ''}
+                </p>
+              )}
+              <div className="vdi-actions">
+                <DecommissionControl
+                  vehicle={vehicle}
+                  onChanged={() => setReloadKey((k) => k + 1)}
+                />
+              </div>
+                
             </div>
           </section>
 
@@ -420,6 +478,7 @@ useEffect(() => {
               'Combustible',
               'Mantenimiento',
               'Llaves',
+              'Incidentes',
               'Documentos',
             ].map((tab) => (
               <button
@@ -433,6 +492,20 @@ useEffect(() => {
               </button>
             ))}
           </nav>
+
+          {activeTab !== 'General' && activeTab!=='Documentos' &&(
+            <button
+              type="button"
+              className="vdi-back-button"
+              onClick={() => {
+                const table = document.querySelector('.vdi .table-wrap table')
+                if (table) {
+                  exportTablePdf(table, `${vehicle.license_plate} - ${activeTab}`, `${vehicle.license_plate}_${activeTab.replace(/\s+/g, '_')}.pdf`)
+              }}}
+              >
+                Exportar PDF
+              </button>
+          )}
 
           {activeTab === 'General' && (
             <VehicleGeneralTab
@@ -473,20 +546,26 @@ useEffect(() => {
                     <th>Millaje de salida</th>
                     <th>Llegada</th>
                     <th>Millaje de llegada</th>
+                    <th>Millas</th>
                     <th>Firma</th>
                     </tr>
                 </thead>
                 <tbody>
                     {dailyRecords.map((record) => (
                     <tr key={record.id}>
-                        <td>{record.departure_date || '—'}</td>
+                        <td>{dateText(record.departure_date)}</td>
                         <td>{record.driver_name || '—'}</td>
                         <td>{record.user_department || '—'}</td>
                         <td>{record.destination || '—'}</td>
                         <td>{record.departure_time || '—'}</td>
-                        <td>{record.departure_mileage ?? '—'}</td>
+                        <td>{milesText(record.departure_mileage)}</td>
                         <td>{record.arrival_time || '—'}</td>
-                        <td>{record.arrival_mileage ?? '—'}</td>
+                        <td>{milesText(record.arrival_mileage)}</td>
+                        <td>
+                          {record.departure_mileage != null && record.arrival_mileage != null
+                          ? milesText(record.arrival_mileage - record.departure_mileage)
+                          : '—'}
+                        </td>
                         <td>
                         {record.has_signature == null
                             ? 'No registrado'
@@ -540,20 +619,12 @@ useEffect(() => {
                 {fuelRecords.map((record) => (
                 <tr key={record.id}>
                     <td>{record.control_number || '-'} </td>
-                    <td>{record.dispatch_date || '—'}</td>
+                    <td>{dateText(record.dispatch_date)}</td>
                     <td>{record.fuel_type || '—'}</td>
-                    <td>
-                    {record.amount_dispatched != null
-                        ? `$${Number(record.amount_dispatched).toFixed(2)}`
-                        : '—'}
-                    </td>
+                    <td>{moneyText(record.amount_dispatched)}</td>
                     <td>{record.supplier_name || '—'}</td>
                     <td>{record.requester_name || '—'}</td>
-                    <td>
-                    {record.mileage != null
-                        ? Number(record.mileage).toLocaleString('en-US')
-                        : '—'}
-                    </td>
+                    <td>{milesText(record.mileage)}</td>
                 </tr>
                 ))}
             </tbody>
@@ -592,10 +663,13 @@ useEffect(() => {
                 <table>
                     <thead>
                     <tr>
-                        <th>Fecha de inicio</th>
-                        <th>Fecha de finalización</th>
-                        <th>Ubicación</th>
-                        <th>Descripción</th>
+                       <th>Folio</th>
+                       <th>Estado</th>
+                        <th>Reportado</th>
+                        <th>Entró al taller</th>
+                        <th>Terminado</th>
+                        <th>Categoría</th>
+                        <th>Problema / trabajo realizado</th>
                         <th>Costo</th>
                     </tr>
                     </thead>
@@ -603,15 +677,18 @@ useEffect(() => {
                     <tbody>
                     {maintenanceRecords.map((record) => (
                         <tr key={record.id}>
-                        <td>{record.start_date || '—'}</td>
-                        <td>{record.end_date || '—'}</td>
-                        <td>{record.location || '—'}</td>
-                        <td>{record.description || '—'}</td>
+                        <td>{record.folio ? `${record.folio}` : '—'}</td>
+                        <td>{MAINTENANCE_STATUS[record.status] || record.status || '—'}</td>
+                        <td>{dateText(record.created_at)}</td>
+                        <td>{dateText(record.start_date)}</td>
+                        <td>{dateText(record.end_date)}</td>
+                        <td>{record.category || '—'}</td>
                         <td>
-                            {record.cost != null
-                            ? `$${Number(record.cost).toFixed(2)}`
-                            : '—'}
+                          {record.description || '—'}
+                          {record.work_done && <><br /><small>Trabajo: {record.work_done}</small></>}
                         </td>
+                        <td>{moneyText(record.cost)}</td>
+                        
                         </tr>
                     ))}
                     </tbody>
@@ -649,17 +726,20 @@ useEffect(() => {
                       <th>Licencia</th>
                       <th>Departamento</th>
                       <th>Destino</th>
-                      <th>Pasajero</th>
+                      <th>Acompañante</th>
                       <th>Salida</th>
                       <th>Llegada</th>
                       <th>Entrega de llave</th>
                       <th>Devolución de llave</th>
+                      <th>Millaje salida</th>
+                      <th>Millaje regreso</th>
+                      <th>Origen</th>
                     </tr>
                   </thead>
                   <tbody>
                     {keyRecords.map((record) => (
                       <tr key={record.id}>
-                        <td>{record.kr_date || '—'}</td>
+                        <td>{dateText(record.kr_date)}</td>
                         <td>{record.driver_name || '—'}</td>
                         <td>{record.driver_license_num || '—'}</td>
                         <td>{record.user_department || '—'}</td>
@@ -667,8 +747,17 @@ useEffect(() => {
                         <td>{record.passenger_name || '—'}</td>
                         <td>{record.departure_time || '—'}</td>
                         <td>{record.arrival_time || '—'}</td>
-                        <td>{record.key_pickup || '—'}</td>
-                        <td>{record.key_handover || '—'}</td>
+                        <td> {timeText(record.key_pickup)}</td>
+                        <td>
+                          {record.return_unknown
+                           ? 'Sin registrar'
+                          : record.key_handover
+                            ? timeText(record.key_handover)
+                            : <strong>Afuera</strong>}
+                          </td>
+                          <td>{milesText(record.pickup_mileage)}</td>
+                          <td>{milesText(record.return_mileage)}</td>
+                          <td>{KEY_SOURCE[record.source] || record.source || '-'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -677,6 +766,44 @@ useEffect(() => {
             )}
           </section>
         )}
+
+        {activeTab === 'Incidentes' && (
+          <section className="card">
+            <h2>Incidentes reportados</h2>
+            {incidentsLoading && <p className="empty">Cargando incidentes...</p>}
+            {incidentsError && (
+              <p className="msg error" role="alert">{incidentsError}</p>
+            )}
+            {!incidentsLoading && !incidentsError && incidents.length === 0 && (
+              <p className="empty">
+                No hay incidentes reportados para este vehículo.
+              </p>
+            )}
+            {!incidentsLoading && !incidentsError && incidents.length > 0 && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Descripción</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {incidents.map((record) => (
+                      <tr key={record.id}>
+                        <td>{timeText(record.created_at)}</td>
+                        <td>{record.description || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )
+            
+          
+            }
 
 
         {activeTab === 'Documentos' && (
@@ -687,9 +814,9 @@ useEffect(() => {
               <p className="empty">Cargando documentos...</p>
             )}
 
-            {documentsError && (
+            {(documentsError || openDocError) && (
               <p className="msg error" role="alert">
-                {documentsError}
+                {(documentsError || openDocError)}
               </p>
             )}
 
@@ -724,9 +851,7 @@ useEffect(() => {
                             {document.document_templates?.description || '—'}
                           </td>
                           <td>
-                            {document.created_at
-                              ? new Date(document.created_at).toLocaleDateString('es-PR')
-                              : '—'}
+                            {dateText(document.created_at)}
                           </td>
                           <td>
                                 {document.file_path ? (
@@ -736,10 +861,9 @@ useEffect(() => {
                                         const { data, error } = await supabase.storage
                                         .from('scans')
                                         .createSignedUrl(document.file_path, 60)
-
+                                       setOpenDocError('')
                                         if (error) {
-                                        console.error('Could not open document:', error)
-                                        alert('No se pudo abrir el documento.')
+                                        setOpenDocError('No se pudo abrir documento.')
                                         return
                                         }
 

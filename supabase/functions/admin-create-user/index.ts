@@ -49,6 +49,8 @@ Deno.serve(async (req) => {
     return respond({ error: 'Departamento inválido.' }, 400)
   }
 
+  const isKiosk = body.is_kiosk === true
+
   const { data: created, error: createError } = await adminClient.auth.admin.createUser({
     email,
     password,
@@ -63,10 +65,12 @@ Deno.serve(async (req) => {
     last_name: typeof body.last_name === 'string' ? body.last_name.trim() || null : null,
     second_last_name: typeof body.second_last_name === 'string' ? body.second_last_name.trim() || null : null,
     department_id: departmentId,
-    is_admin: body.is_admin === true,
-    is_global_viewer: body.is_global_viewer === true,
-    is_director: body.is_director === true,
+    is_admin: !isKiosk && body.is_admin === true,
+    is_global_viewer: !isKiosk && body.is_global_viewer === true,
+    is_director: !isKiosk && body.is_director === true,
+    is_mechanic: !isKiosk && body.is_mechanic === true,
     is_active: body.is_active !== false,
+    is_kiosk: isKiosk,
   })
     .eq('id', created.user.id)
     .select('id')
@@ -81,16 +85,18 @@ Deno.serve(async (req) => {
         }`,
       }, 400)
   }
-  const canView = body.can_view_vehicle === true
-  const canCreate = body.can_create_vehicle === true
-  const canUpdate = body.can_update_vehicle === true
-  if (departmentId !== null && (canView || canCreate || canUpdate)) {
+  const canView = !isKiosk && body.can_view_vehicle === true
+  const canCreate = !isKiosk && body.can_create_vehicle === true
+  const canUpdate = !isKiosk &&body.can_update_vehicle === true
+  const canDecommission = !isKiosk && body.can_decommission_vehicle === true
+  if (departmentId !== null && (canView || canCreate || canUpdate || canDecommission)) {
     const { error: permissionError } = await adminClient.from('user_permissions').insert({
       user_id: created.user.id,
       department_id: departmentId,
       can_view_vehicle: canView,
       can_create_vehicle: canCreate,
       can_update_vehicle: canUpdate,
+      can_decommission_vehicle: canDecommission,
       granted_by: authData.user.id,
     })
     if (permissionError) {
@@ -117,7 +123,7 @@ if (resendApiKey && fromEmail) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: 'Portal de Flota Municipal <cuentas@portal-flota-municipal.com>',
+          from: fromEmail,
           to: [email],
           subject: 'Bienvenido al Portal de Flota Municipal',
           text: `Saludos, su cuenta para el portal de la flota municipal ha sido creada.

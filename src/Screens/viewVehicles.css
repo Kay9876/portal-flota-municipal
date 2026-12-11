@@ -321,3 +321,8 @@
   outline: 3px solid #f5b700;
   outline-offset: 2px;
 }
+
+.vv-pill-maint { background: #fff4e5; color: #8a5300; }
+.vv-pill-gone { background: #eceff3; color: #4b5563; }
+.vv-sub { display: block; margin-top: 4px; font-size: 0.8rem; color: #5b6675; }
+.vv-sub-maint { color: #8a5300; }

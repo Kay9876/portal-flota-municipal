@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { normalizeVin, isValidVin } from '../utils/vehicleInfo'
+const STATUS_EDITABLE=['activo', 'fuera_de_servicio']
 
 export default function VehicleGeneralTab({
 vehicle,
@@ -19,17 +20,18 @@ const [formData, setFormData] = useState({
     model: vehicle.model || '',
     year: vehicle.year ?? '',
     department_id: String(vehicle.department_id ?? ''),
-    is_active: vehicle.is_active,
+    status: vehicle.status || 'activo',
     vin: vehicle.vin || '',
-    total_mileage: vehicle.total_mileage ?? ''
+    vehicle_price: vehicle.vehicle_price ?? '',
+    purchase_date: vehicle.purchase_date || ''
+
 })
 
 const handleChange = (e) => {
     const { name, value } = e.target
     const updatedData = Object.assign({}, formData)
 
-    updatedData[name] = name === 'is_active' ? value === 'true' : value
-
+    updatedData[name] = value
     setFormData(updatedData)
 }
 
@@ -40,9 +42,10 @@ const handleCancel = () => {
         model: vehicle.model || '',
         year: vehicle.year ?? '',
         department_id: String(vehicle.department_id ?? ''),
-        is_active: vehicle.is_active,
+        status: vehicle.status || 'activo',
         vin: vehicle.vin || '',
-        total_mileage: vehicle.total_mileage ?? ''
+        vehicle_price: vehicle.vehicle_price ?? '',
+        purchase_date: vehicle.purchase_date || ''
     })
 
     setIsEditing(false)
@@ -71,7 +74,6 @@ const handleSave = async (e) => {
         ['model', 'el modelo'],
         ['year', 'el año'],
         ['vin', 'el VIN'],
-        ['total_mileage', 'el millaje total']
     ]
 
     setFormError('')
@@ -92,14 +94,21 @@ const handleSave = async (e) => {
     }
 
     
-    if (
-        formData.total_mileage !== '' &&
-        (!Number.isFinite(Number(formData.total_mileage)) ||
-        Number(formData.total_mileage) < 0)
-    ) {
-        setFormError('El millaje no puede ser negativo.')
-        return
-    }
+   if(
+    formData.vehicle_price !== '' &&
+    (!Number.isFinite(Number(formData.vehicle_price)) || Number(formData.vehicle_price) < 0)
+   ) {
+    setFormError('El precio de compra debe ser un número positivo.')
+    return
+   }
+   
+   if(
+    formData.purchase_date && formData.purchase_date>
+     new Date().toLocaleDateString('en-CA',{timeZone:'America/Puerto_Rico'})
+   ){
+    setFormError('La fecha de compra no puede ser en el futuro.')
+    return
+   }
 
     const vin = normalizeVin(formData.vin)
 
@@ -109,7 +118,7 @@ const handleSave = async (e) => {
     }
     setVinError('')
 
-    if (formData.department_id === '' || formData.is_active == null) {
+    if (formData.department_id === '' || !formData.status) {
         setFormError('Departamento o estado no seleccionado.')
         return
     }
@@ -120,20 +129,21 @@ const handleSave = async (e) => {
         model: formData.model.trim(),
         year: formData.year === '' ? null : Number(formData.year),
         department_id: Number(formData.department_id),
-        is_active: formData.is_active,
         vin: vin || null,
-        total_mileage: formData.total_mileage === '' ? null : Number(formData.total_mileage)
+        vehicle_price: formData.vehicle_price === '' ? null : Number(formData.vehicle_price),
+        purchase_date: formData.purchase_date || null,
+        ...(STATUS_EDITABLE.includes(vehicle.status || 'activo') && { status: formData.status }),
     }
 
     const { data, error } = await supabase
         .from('vehicles')
         .update(updates)
         .eq('id', vehicle.id)
-        .select()
+        .select('*, departments(name)')
         .single()
 
     if (error) {
-        setFormError('No se pudieron guardar los cambios del vehículo.')
+        setFormError(`No se pudieron guardar los cambios del vehículo: ${error.message}`)
         return
     }
 
@@ -151,7 +161,6 @@ async function loadDepartments() {
     .order('id')
 
     if (error) {
-    console.error('Error loading departments:', error)
     return
     }
 
@@ -172,7 +181,9 @@ const vehicleDetails = [
     ['Año', vehicle.year],
     ['Departamento', currentDepartment?.name || 'No registrado'],
     ['Estado', statusLabel],
-    ['Millaje total', vehicle.total_mileage?.toLocaleString('en-US')],
+    ['Millaje total', vehicle.total_mileage !=null ? `${Number(vehicle.total_mileage).toLocaleString('en-US')} millas` : null],
+    ['Precio de compra (USD)', vehicle.vehicle_price !=null ? Number(vehicle.vehicle_price).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) : null],
+    ['Fecha de compra', vehicle.purchase_date ? new Date(`${vehicle.purchase_date}T12:00:00`).toLocaleDateString('es-PR', {day: 'numeric', month: 'long', year: 'numeric'}) : null],
     ['ID', vehicle.id],
     ['VIN', vehicle.vin]
 ]
@@ -183,9 +194,10 @@ const editableFields = [
     ['Modelo', 'model', 'text'],
     ['Año', 'year', 'number'],
     ['VIN', 'vin', 'text'],
-    ['Millaje total', 'total_mileage', 'number'],
+    ['Precio de compra (USD)', 'vehicle_price', 'number'],
+    ['Fecha de compra', 'purchase_date', 'date'],
     ['Departamento', 'department_id', 'select'],
-    ['Estado', 'is_active', 'select']
+    ['Estado', 'status', 'select']
 ]
 
 useEffect(() => {
@@ -207,6 +219,7 @@ useEffect(() => {
             setCanEdit(false)
             return
         }
+
 
         const { data, error } = await supabase
             .from('user_permissions')
@@ -260,12 +273,13 @@ return (
                 {editableFields.map(([label, field, type]) => (
                     <label key={field}>
                     {label}
-                    {type === 'select' ? (
+                    {type === 'select' && (
                         <select
                             name={field}
-                            value={field === 'is_active' && formData[field] === null ? '' : String(formData[field])}
+                            value={String(formData[field] ?? '')}
                             onChange={handleChange}
-                            required={field === 'is_active' || field === 'department_id'}
+                            required
+                            disabled={field === 'status' && !STATUS_EDITABLE.includes(vehicle.status || 'activo')}
                         >
                         {field === 'department_id'
                             ? <>
@@ -274,26 +288,40 @@ return (
                                     <option key={d.id} value={d.id}>{d.name}</option>
                                 ))}
                             </>
-                            : <>
-                                <option value="" disabled>Seleccionar estado</option>
-                                <option value="true">Activo</option>
-                                <option value="false">Fuera de servicio</option>
+                            : STATUS_EDITABLE.includes(vehicle.status || 'activo')
+                            ? <>
+                                <option value="activo">Activo</option>
+                                <option value="fuera_de_servicio">Fuera de servicio</option>
                             </>
+                            : <option value={formData.status}>{statusLabel}</option>
+                             
                         }
                         </select>
-                    ) : (
-                        <>
-                            <input
-                                name={field}
-                                type={type}
-                                value={formData[field]}
-                                onChange={handleChange}
-                            />
-                            {field === 'vin' && vinError && (
-                                <span className="error-message">{vinError}</span>
-                            )}
-                        </>
                     )}
+                    {field==='status' && (
+                        <span className="vdi-field-help">
+                        {vehicle.status === 'en_mantenimiento'
+                        ? 'Lo controla el panel de mantenimiento, vuelve a activo al completar el mantenimiento.'
+                        : vehicle.status === 'decomisado'
+                        ? 'Use el botón Reactivar (solo administradores) para volver a activo.'
+                        : 'En mantenimiento lo pone el taller; decomisado tiene su propio botón.'}
+                        </span>
+                    )}
+                    {type !== 'select' && (
+                    <>
+                    <input
+                        name={field}
+                        type={type}
+                        value={formData[field]}
+                        onChange={handleChange}
+                        {...(field === 'vehicle_price' ? {min: 0, step: '0.01'} : {})}
+                        />
+                    {field === 'vin' && vinError && (
+                        <span className="error-message">{vinError}</span>
+                        )}
+                        
+                    </>
+                )}                     
                     </label>
                 ))}
                 </div>

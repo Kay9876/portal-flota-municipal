@@ -299,3 +299,18 @@
     white-space: nowrap;
   }
 }
+
+.pill.maint { background: #fff4e5; color: #8a5300; }
+.pill.gone { background: #eceff3; color: #4b5563; }
+
+.vdi-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.vdi-decommission-note { margin-top: 6px; font-size: 0.9rem; color: #4b5563; }
+
+.vdi-danger { color: #b42318; border-color: #f1b8b2; }
+.vdi-danger:hover { border-color: #b42318; }
+.admin-button.vdi-danger-solid { background: #b42318; border-color: #b42318; color: #fff; }
+
+.vdi-dc-field { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-weight: 600; }
+.vdi-dc-field textarea { font: inherit; font-weight: 400; padding: 8px 10px; border: 1px solid #cfd6de; border-radius: 8px; resize: vertical; }
+
+.vdi-field-help { display: block; margin-top: 4px; font-size: 0.8rem; font-weight: 400; color: #5b6675; }

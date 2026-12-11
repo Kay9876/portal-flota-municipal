@@ -73,7 +73,7 @@ export default function DecommissionControl({vehicle, onChanged}){
 
         {mode && (
             <div className="vdi-modal-overlay">
-                <div className="vdi-modal" role="dialog" aria-modal="true" aria-labeledby="dc-title">
+                <div className="vdi-modal" role="dialog" aria-modal="true" aria-labelledby="dc-title">
                     <h2 id="dc-title">
                         {mode==='decommission' ? `Decomisar ${vehicle.license_plate}` : `Reactivar ${vehicle.license_plate}`}
                     </h2>

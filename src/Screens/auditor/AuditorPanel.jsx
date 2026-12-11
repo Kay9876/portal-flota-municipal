@@ -14,7 +14,7 @@ const today = dateInput(new Date())
 const monthsAgo = count => { const d = new Date(); d.setMonth(d.getMonth() - count); return dateInput(d) }
 const colors = ['#24658c', '#42a5a0', '#e2a65a', '#7e72ac', '#ca7776', '#83a85e', '#5c8fbd', '#d2b75e']
 
-function Bars({ data, format = String, threshold = null }) {
+function Bars({ data, format = String, threshold = null, labelWidth = 75 }) {
   if (!data.length) return <p>No hay datos para mostrar.</p>
   const max = Math.max(1, ...data.map(d => Number(d.value)), threshold ?? 0)
   return <div className="aud-rechart" style={{ height: Math.max(240, data.length * 38 + 65) }}>
@@ -22,7 +22,7 @@ function Bars({ data, format = String, threshold = null }) {
       <BarChart data={data} layout="vertical" margin={{ top: 15, right: 24, bottom: 12, left: 5 }}>
         <CartesianGrid strokeDasharray="3 3" horizontal={false} />
         <XAxis type="number" domain={[0, max]} tickFormatter={format} tick={{ fontSize: 11 }} />
-        <YAxis type="category" dataKey="label" width={75} tick={{ fontSize: 12 }} interval={0} />
+        <YAxis type="category" dataKey="label" width={labelWidth} tick={{ fontSize: 12 }} interval={0} />
         <Tooltip formatter={value => [format(value), 'Gasto']} />
         {threshold !== null && <ReferenceLine x={threshold} stroke="#c15b48" strokeDasharray="5 4" />}
         <Bar dataKey="value" name="Gasto" radius={[0, 4, 4, 0]} maxBarSize={24}>
@@ -186,6 +186,10 @@ export default function AuditorPanel({ isGlobalViewer = false }) {
   const [departments, setDepartments] = useState([])
   const [fuelData, setFuelData] = useState(null)
   const [fuelDepartmentsData, setFuelDepartmentsData] = useState([])
+  const [fuelVehiclesTop, setFuelVehiclesTop] = useState('10')
+  const [fuelVehiclesData, setFuelVehiclesData] = useState([])
+  const [fuelVehiclesLoading, setFuelVehiclesLoading] = useState(false)
+  const [fuelVehiclesError, setFuelVehiclesError] = useState('')
   const [fuelDepartmentsLoading, setFuelDepartmentsLoading] = useState(false)
   const [fuelDepartmentsError, setFuelDepartmentsError] = useState('')
   const [maintenanceData, setMaintenanceData] = useState(null)
@@ -274,6 +278,28 @@ export default function AuditorPanel({ isGlobalViewer = false }) {
     loadFuelDepartments()
     return () => { alive = false }
   }, [fuelStart, fuelEnd])
+
+    // Vehicles with the highest fuel spend: depends on the fuel dates, the department filter and its own Top N.
+  useEffect(() => {
+    let alive = true
+    const validationError = validateRange(fuelStart, fuelEnd)
+    // The invalid-range message is already shown by the department chart above, so no second alert here.
+    if (validationError) { setFuelVehiclesError(''); setFuelVehiclesData([]); setFuelVehiclesLoading(false); return () => { alive = false } }
+    async function loadFuelVehicles() {
+      setFuelVehiclesLoading(true); setFuelVehiclesError('')
+      const { data, error } = await supabase.rpc('auditor_fuel_top_vehicles', {
+        p_start: fuelStart, p_end: fuelEnd,
+        p_department_id: !isGlobalViewer ? null : fuelDepartment === 'all' ? null : Number(fuelDepartment),
+        p_top: Number(fuelVehiclesTop),
+      })
+      if (!alive) return
+      if (error) { setFuelVehiclesError(error.message); setFuelVehiclesData([]) }
+      else setFuelVehiclesData(data || [])
+      setFuelVehiclesLoading(false)
+    }
+    loadFuelVehicles()
+    return () => { alive = false }
+  }, [fuelStart, fuelEnd, fuelDepartment, fuelVehiclesTop, isGlobalViewer])
 
 
 
@@ -409,6 +435,25 @@ useEffect(() => {
         {isGlobalViewer && <label>Departamento<select value={fuelDepartment} onChange={e => setFuelDepartment(e.target.value)}><option value="all">Todos los departamentos</option>{departments.map(d => <option key={d.id} value={d.id}>{d.name || `Departamento ${d.id}`}</option>)}</select></label>}
         <label>Vehículos<select value={fuelTop} onChange={e => setFuelTop(e.target.value)}><option value="all">Todos</option><option value="5">Top 5</option><option value="10">Top 10</option></select></label>
       </div>
+
+        <div className="aud-card aud-card-full">
+        <h3>Vehículos con mayor gasto de combustible</h3>
+        <div className="aud-controls">
+          <label>Mostrar<select value={fuelVehiclesTop} onChange={e => setFuelVehiclesTop(e.target.value)}>
+            <option value="5">Top 5</option><option value="10">Top 10</option><option value="15">Top 15</option>
+          </select></label>
+        </div>
+        {fuelVehiclesError && <div role="alert" className="admin-alert error">{fuelVehiclesError}</div>}
+        {fuelVehiclesLoading ? <p role="status">Cargando vehículos…</p> : !fuelVehiclesError && <>
+          <Bars
+            data={fuelVehiclesData.map(v => ({ key: v.id, label: [keyVehicleName(v), (v.plate || '').trim()].filter(Boolean).join('-'), value: Number(v.total) || 0 }))}
+            format={money}
+            labelWidth={230}
+          />
+          <p className="aud-note">Gasto total de combustible por vehículo en las fechas Desde y Hasta{isGlobalViewer ? ', filtrado por el departamento seleccionado' : ' en mi departamento'}. No depende del Top de vehículos de los gráficos mensuales.</p>
+        </>}
+      </div>
+
       <div className="aud-card aud-card-full">
         <h3>{isGlobalViewer ? 'Distribución de gastos de combustible por departamento' : 'Gastos de combustible de mi departamento'}</h3>
         {fuelDepartmentsError && <div role="alert" className="admin-alert error">{fuelDepartmentsError}</div>}
@@ -432,7 +477,7 @@ useEffect(() => {
           <StandardDeviationCurve mean={fuelData.fuel_mean} variance={fuelData.fuel_variance} /><p className="aud-note">Se incluyen los meses sin registros como cero. El departamento y Top N se aplican a los gráficos mensuales y a esta curva; el período de esta curva permanece en los últimos 12 meses.</p></div>
       </>}
     </div></details>
-        <details className="aud-section"><summary>3. Registro de llaves</summary><div className="aud-section-body">
+        <details className="aud-section" open><summary>3. Registro de llaves</summary><div className="aud-section-body">
       <div className="aud-controls aud-controls-wide"><DateControls start={keyStart} end={keyEnd} onStart={setKeyStart} onEnd={setKeyEnd} /></div>
       {keysError && <p role="alert">{keysError}</p>}
       {keysLoading ? <p role="status">Cargando registro de llaves…</p> : !keysError && keysData && <>
@@ -445,10 +490,11 @@ useEffect(() => {
           <KeysControlLine data={(keysData.control_by_month || []).map(m => ({ ...m, label: monthLabel(m.month) }))} />
           <p className="aud-note">«Devolución desconocida» son llaves guardadas sin hora de devolución. «Sin firma» son préstamos sin firma registrada. Un mismo préstamo puede contar en ambas líneas.</p>
         </div>
-        {isGlobalViewer && <div className="aud-card aud-card-full">
+          <div className="aud-card aud-card-full">
           <h3>Préstamos de llaves por departamento</h3>
           <KeysDepartmentBars data={keysData.by_department || []} />
-        </div>}
+          {!isGlobalViewer && <p className="aud-note">Se muestra tu departamento y el resto de la flota agrupado.</p>}
+        </div>
       </>}
       <div className="aud-controls">
         <label>Mostrar<select value={usageTop} onChange={e => setUsageTop(e.target.value)}>
@@ -485,7 +531,7 @@ useEffect(() => {
         </div>
       </>}
     </div></details>
-    <details className="aud-section"><summary>4. Mantenimiento</summary><div className="aud-section-body"><div className="aud-controls aud-controls-wide"><DateControls start={maintenanceStart} end={maintenanceEnd} onStart={setMaintenanceStart} onEnd={setMaintenanceEnd} /><label>Límite de gasto mensual (USD)<input type="number" min="0" step="0.01" value={maintenanceThreshold} onChange={e => setMaintenanceThreshold(e.target.value)} /></label></div>{maintenanceError && <div role="alert" className="admin-alert error">{maintenanceError}</div>}
+    <details className="aud-section" open><summary>4. Mantenimiento</summary><div className="aud-section-body"><div className="aud-controls aud-controls-wide"><DateControls start={maintenanceStart} end={maintenanceEnd} onStart={setMaintenanceStart} onEnd={setMaintenanceEnd} /><label>Límite de gasto mensual (USD)<input type="number" min="0" step="0.01" value={maintenanceThreshold} onChange={e => setMaintenanceThreshold(e.target.value)} /></label></div>{maintenanceError && <div role="alert" className="admin-alert error">{maintenanceError}</div>}
       {maintenanceLoading ? <p role="status">Cargando mantenimiento…</p> : !maintenanceError && <div className="aud-card aud-card-full">
         <h3>Estado de solicitudes de mantenimiento</h3>
         <Pie data={(maintenanceData || []).map(d => ({ key: d.status, label: d.label, value: Number(d.count) || 0 }))} emptyMessage="No hay solicitudes de mantenimiento en el período seleccionado." />
@@ -524,7 +570,7 @@ useEffect(() => {
         </div>
       </>}
       </div></details>
-        <details className="aud-section"><summary>5. Candidatos a reemplazo</summary><div className="aud-section-body">
+        <details className="aud-section" open><summary>5. Candidatos a reemplazo</summary><div className="aud-section-body">
       <div className="aud-controls aud-controls-wide">
         <label>Edad mínima (años)<input type="number" min="1" max="100" step="1" value={decAge} onChange={e => setDecAge(e.target.value)} /></label>
         <label>Días sin salidas<input type="number" min="1" max="3650" step="1" value={decIdle} onChange={e => setDecIdle(e.target.value)} /></label>

@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
   const canUpdate = !isKiosk && body.can_update_vehicle === true
   const canDecommission = !isKiosk && body.can_decommission_vehicle === true
   const canForms = !isKiosk && body.can_create_forms === true
-  if (departmentId !== null && (canView || canCreate || canUpdate || canDecommission)) {
+  if (departmentId !== null && (canView || canCreate || canUpdate || canDecommission|| canForms)) {
     const { error: permissionInsertError } = await admin.from('user_permissions').insert({
       user_id: userId, department_id: departmentId,
       can_view_vehicle: canView, can_create_vehicle: canCreate, can_update_vehicle: canUpdate,

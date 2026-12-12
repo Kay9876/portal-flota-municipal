@@ -160,9 +160,9 @@ async function scanSheet(file){
 
             const{error}=await supabase.from('key_register').insert(payload)
             if(error){
-               let text=`Error al guardar el los préstamos: ${error.message}`
+               let text=`Error al guardar los préstamos: ${error.message}`
                if(error.code==='23505') text='Uno de los préstamos ya existe en la base de datos. Verifique que no haya duplicados.'
-               if(error.code==='23P01') text='Uno de los préstamos tiene un valor inválido. Verifique que las fechas y horas sean correctas.'
+               if(error.code==='23P01') text='Uno de los préstamos se cruza en horario con otro ya guardado para este vehículo.'
                if(error.code==='42501') text='No tiene permiso para guardar préstamos de llaves. Contacte al administrador.'
                setStatus({type:'error',text})
                return
@@ -222,7 +222,7 @@ async function scanSheet(file){
                     <div className="av-card af-scan">
                         <span className="af-scan-icon"><ScanLine size={26}/></span>
                         <div className="af-scan-text">
-                            <strong>¿Tiene la hoja de control de llaves</strong>
+                            <strong>¿Tiene la hoja de control de llaves?</strong>
                             <p>Escáneala y el asistente llenará los préstamos. Cada préstamo requiere estar completo. Para préstamos en tiempo real active el kiosco.</p>
                             </div>
                             <button type="button" className="av-btn av-btn-primary" onClick={()=>fileInputRef.current?.click()} disabled={busy}>
@@ -351,7 +351,7 @@ async function scanSheet(file){
                                 {status.text}
                                 {submitted && errorLines.length>0 && (
                                     <ul>
-                                        {errorLines.map(n=><li key={n}></li>)}
+                                        {errorLines.map(((t,k)=>(<li key={k}>{t}</li>)))}
                                     </ul>
                                 )}
                             </div>

@@ -9,6 +9,7 @@ import { supabase } from '../supabaseClient'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import escudoVA from 'url:../assets/escudoVA.png'
 import AddVehicle from './addVehicle'
+import { canCreateVehicle } from '../utils/vehicleList'
 import AdminUsers from './adminIT/AdminUsers'
 import AddFuel from './addFuel'
 import ViewVehicles from './viewVehicles'
@@ -25,7 +26,6 @@ import MaintenancePanel from './maintenancePanel'
 import { getDepartmentOptions } from '../utils/vehicleList'
 import {
   filterByDepartment,
-  countFleet,
   countInWorkshop,
   countKeysOut,
   countKeysNotReturnedYesterday,
@@ -36,6 +36,7 @@ import {
   recentIncidents,
   formatWhen, 
   fuelCostFromDaily,
+  countReady,
 } from '../utils/dashboardHelper'
 import './homepage.css'
 import Profile from './profile'
@@ -48,11 +49,12 @@ import Profile from './profile'
 // ]
 
 const quickActions = [
-  { label: 'Registrar uso diario', Icon: ClipboardList, page: 'daily' },
-  { label: 'Registrar combustible', Icon: Fuel, page: 'addFuel' },
+  { label: 'Registrar uso diario', Icon: ClipboardList, page: 'daily', register: true },
+  { label: 'Registrar combustible', Icon: Fuel, page: 'addFuel' , register: true },
   { label: 'Registrar mantenimiento', Icon: Wrench, page: 'reportIssue' },
   { label: 'Registrar incidente', Icon: TriangleAlert, page: 'incidentReport' },
-  { label: 'Registrar llaves', Icon: KeyRound, page: 'keys' },
+  { label: 'Añadir vehículo', Icon: CarFront, page: 'addVehicle' },
+  { label: 'Registrar llaves', Icon: KeyRound, page: 'keys' , register: true },
 ]
 
 
@@ -97,12 +99,12 @@ function plural(n, one, many) {
 
 
 // Shortcuts block ("Accesos rápidos").
-function HomeShortcuts({ onNavigate }) {
+function HomeShortcuts({ onNavigate, canAddVehicle , canRegister }) {
   return (
     <div className="hd">
       <h2 className="hd-heading hd-heading-first">Accesos rápidos</h2>
       <div className="hd-shortcuts">
-        {quickActions.map(({ label, description, Icon, page }) => (
+      {quickActions.filter(a => (a.page !== 'addVehicle' || canAddVehicle) && (!a.register || canRegister)).map(({ label, description, Icon, page }) => (
           <button
             key={label}
             type="button"
@@ -144,7 +146,7 @@ function HomeFleetToday() {
       const [veh, keys, daily, fuel, incidents] = await Promise.all([
         supabase
           .from('vehicles')
-          .select('id, department_id, is_active, manufacturer, model, license_plate, departments(name)'),
+          .select('id, department_id, is_active, status, manufacturer, model, license_plate, departments(name)'),
         supabase
          .from('key_register')
           .select('vehicle_id, kr_date, key_pickup, key_handover, return_unknown, driver_name')
@@ -182,7 +184,7 @@ function HomeFleetToday() {
 
   const departmentOptions = useMemo(() => getDepartmentOptions(vehicles), [vehicles])
   const scoped = useMemo(() => filterByDepartment(vehicles, departmentId), [vehicles, departmentId])
-  const fleet = useMemo(() => countFleet(scoped), [scoped])
+  const ready = useMemo(() => countReady(scoped, keyRows), [scoped, keyRows])
   const inWorkshop = useMemo(() => countInWorkshop(scoped), [scoped])
   const keysOut = useMemo(() => countKeysOut(scoped, keyRows), [scoped, keyRows])
   const notReturned = useMemo(() => countKeysNotReturnedYesterday(scoped, keyRows), [scoped, keyRows])
@@ -218,11 +220,11 @@ function HomeFleetToday() {
 
       <div className="hd-cards" aria-busy={loading}>
         <article className="hd-card">
-          <p className="hd-card-label">Vehículos disponibles</p>
+          <p className="hd-card-label">Vehículos listos para usarse</p>
           <p className="hd-card-value">
-            {loading ? <Loader2 size={26} className="hd-spin" aria-label="Cargando" /> : `${fleet.active} de ${fleet.total}`}
+            {loading ? <Loader2 size={26} className="hd-spin" aria-label="Cargando" /> : ready}
           </p>
-          <p className="hd-card-note">{loading ? dash : plural(fleet.active, 'disponible', 'disponibles')}</p>
+          <p className="hd-card-note">{loading ? dash : 'Activos y con la llave disponible'}</p>
         </article>
 
         <article className="hd-card">
@@ -310,10 +312,7 @@ function HomeFleetToday() {
 const baseSidebarItems = [
   { label: 'Inicio', Icon: House, page: 'home' },
   { label: 'Vehículos', Icon: CarFront, page: 'vehicles' },
-  { label: 'Registros diarios', Icon: CalendarDays, page: 'daily' },
-  { label: 'Recibos de combustible', Icon: Fuel, page: 'addFuel' },
   { label: 'Mantenimiento', Icon: Wrench, page: 'maintenance' },
-  { label: 'Llaves', Icon: KeyRound, page: 'keys' },
 ]
 
 export default function Homepage({ user, onSignOut }) {
@@ -324,6 +323,8 @@ export default function Homepage({ user, onSignOut }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [showAddVehicle, setShowAddVehicle] = useState(false)
+  const [canAddVehicle, setCanAddVehicle] = useState(false)
+  const [canRegister, setCanRegister] = useState(false)
   const [selectedVehicleId,setSelectedVehicleId] = useState(null)
   const [navCollapsed, setNavCollapsed] = useState(()=>{try{return localStorage.getItem('navCollapsed')==='1'}catch{return false}})
   function toggleNav() {
@@ -345,6 +346,23 @@ export default function Homepage({ user, onSignOut }) {
     loadProfile()
     return () => { alive = false }
   }, [user.id])
+
+  useEffect(() => {
+    if (!profile) { setCanAddVehicle(false); setCanRegister(false); return }
+    let alive = true
+    async function loadCanAddVehicle() {
+      const { data } = await supabase.from('user_permissions').select('id').eq('user_id', user.id).eq('can_create_vehicle', true).limit(1)
+      const{data: forms} = await supabase.from('user_permissions').select('id').eq('user_id', user.id).eq('can_create_forms', true).limit(1)
+      if (!alive) return
+        setCanAddVehicle(canCreateVehicle(data, profile))
+        setCanRegister(profile.is_active === true && (forms?.length ?? 0) > 0)
+      
+
+    }
+    loadCanAddVehicle()
+    return () => { alive = false }
+  }, [user.id, profile])
+
 
   const isAdmin = profile?.is_admin === true && profile?.is_active !== false
   const isAuditor = profile?.is_active === true && (profile?.is_global_viewer === true || profile?.is_director === true)
@@ -560,7 +578,7 @@ export default function Homepage({ user, onSignOut }) {
           ) : activePage === 'home' ? (
             <>
               <div className="section-heading"><div><h1>Resumen de la Flota</h1><p className="admin-subtitle">Bienvenido/a, {displayName}</p></div><span>{new Date().toLocaleDateString('es-PR', { year: 'numeric', month: 'long', day: 'numeric' })}</span></div>
-              <HomeShortcuts onNavigate={navigate} />
+              <HomeShortcuts canAddVehicle={canAddVehicle} canRegister={canRegister} onNavigate={page => { navigate(page === 'addVehicle' ? 'home' : page); if (page === 'addVehicle') setShowAddVehicle(true) }} />
               {isAdmin && <div className="hd-between"><div className="admin-shortcut"><div><strong>Administración del sistema</strong><p>Gestiona cuentas y permisos de acceso.</p></div><button className="admin-button primary" type="button" onClick={() => navigate('users')}><Users size={17} /> Gestionar usuarios</button></div></div>}
               <HomeFleetToday />
             </>

@@ -1,4 +1,4 @@
-import { isVehicleActive } from './vehicleList'
+
 
 // Keeps only the vehicles of the selected department ('' means all of them).
 export function filterByDepartment(vehicles, departmentId) {

@@ -32,7 +32,7 @@ export default function KeyControl({onDone, initialVehicleId=''}){
             supabase.from('departments').select('id,name').order('name'),
             supabase.from('document_templates').select('id').eq('slug',TEMPLATE_SLUG).single()
         ])
-        if (v.error) console.error('Error loading vehicles',v.error)
+        // if (v.error) console.error('Error loading vehicles',v.error)
             setVehicles(v.data||[])
         setDepartments(d.data||[])
         setTemplateId(t.data?.id||null)
@@ -42,6 +42,7 @@ export default function KeyControl({onDone, initialVehicleId=''}){
     const vehicle=vehicles.find(v=>String(v.id)===vehicleId)
     const {errors,warnings}=useMemo(()=>validateRows(rows,vehicle),[rows,vehicle])
     const tripCount=rows.filter(r=>!isBlankRow(r)).length
+    const errorLines=useMemo(()=>Object.entries(errors).map(([i,e])=>`Fila ${Number(i)+1}: ${Object.values(e).join(', ')}`),[errors])
 
     function resetFeedback(){
         setConfirmWarning(false)
@@ -136,7 +137,7 @@ async function scanSheet(file){
             setSubmitted(true)
             
             if(!vehicle){
-                setStatus({type:'error',text:'Debe seleccionar un vehículo antes de enviar el registro diario.'});
+                setStatus({type:'error',text:'Debe seleccionar un vehículo antes de guardar.'});
                 return
             }
             const toSave=rows.filter(r=>!isBlankRow(r))
@@ -145,7 +146,7 @@ async function scanSheet(file){
                 return
             }
             if(Object.keys(errors).length){
-                setStatus({type:'error',text:'Existen errores en los registros. Corríjalos antes de enviar.'})
+                setStatus({type:'error',text:'Hay casillas con errores. Corríjalos antes de enviar.'})
                 return
             }
             if(warnings.length && !confirmWarning){
@@ -159,16 +160,17 @@ async function scanSheet(file){
 
             const{error}=await supabase.from('key_register').insert(payload)
             if(error){
-               let text=`Error al guardar el registro diario: ${error.message}`
+               let text=`Error al guardar el los préstamos: ${error.message}`
                if(error.code==='23505') text='Uno de los préstamos ya existe en la base de datos. Verifique que no haya duplicados.'
                if(error.code==='23P01') text='Uno de los préstamos tiene un valor inválido. Verifique que las fechas y horas sean correctas.'
+               if(error.code==='42501') text='No tiene permiso para guardar préstamos de llaves. Contacte al administrador.'
                setStatus({type:'error',text})
                return
             } 
             if(scanId){
                 await supabase.from('document_scans').update({vehicle_id:vehicle.id}).eq('id',scanId)
             }
-            setStatus({type:'success',text:'Registro diario guardado correctamente.'})
+            setStatus({type:'success',text: `Se han guardado ${toSave.length} préstamos de llave para el vehículo ${vehicle.license_plate}.`})
             resetForm()
             load()
         }
@@ -221,7 +223,7 @@ async function scanSheet(file){
                         <span className="af-scan-icon"><ScanLine size={26}/></span>
                         <div className="af-scan-text">
                             <strong>¿Tiene la hoja de control de llaves</strong>
-                            <p>Escáneala y el asistente llenará los préstamos.</p>
+                            <p>Escáneala y el asistente llenará los préstamos. Cada préstamo requiere estar completo. Para préstamos en tiempo real active el kiosco.</p>
                             </div>
                             <button type="button" className="av-btn av-btn-primary" onClick={()=>fileInputRef.current?.click()} disabled={busy}>
                                 {scanning ? <><Loader2 size={16} className="av-spin"/> Escaneando...</> : <><ScanLine size={16}/>
@@ -245,7 +247,7 @@ async function scanSheet(file){
                                 </div>
                                 {vehicle && (
                                     <p>
-                                        Fabricante: {vehicle.manufacturer} | Modelo: {vehicle.model} | Ultimo millaje: {vehicle.total_mileage != null ? Number(vehicle.total_mileage).toLocaleString('en-US') : 'Sin registro'} millas | Departamento: {vehicle.departments?.name || 'N/A'}
+                                        Fabricante: {vehicle.manufacturer} | Modelo: {vehicle.model} | Último millaje: {vehicle.total_mileage != null ? Number(vehicle.total_mileage).toLocaleString('en-US') + ' millas' : 'Sin registro'} | Departamento: {vehicle.departments?.name || 'N/A'}
 
                                     </p>
                                 )}
@@ -270,8 +272,8 @@ async function scanSheet(file){
                                     <table className="dl-table">
                                         <thead>
                                             <tr>
-                                                <th>#</th><th>Nombre</th><th>Licencia</th><th>Oficina</th><th>Acompañante</th>
-                                                <th>Lugar/Proposito</th><th>Entrega</th><th>Hora</th><th>Devolución</th><th>Hora</th><th>Firma</th><th></th>
+                                                <th>#</th><th>Nombre *</th><th>Licencia</th><th>Oficina *</th><th>Acompañante</th>
+                                                <th>Lugar/Proposito *</th><th>Fecha entrega *</th><th>Hora Entrega *</th><th>Millaje salida *</th><th>Fecha devolución *</th><th>Hora devolución *</th><th>Millaje regreso *</th><th>Firma</th><th></th>
                                                 </tr>
                                             </thead>
                                         <tbody>
@@ -305,12 +307,19 @@ async function scanSheet(file){
                                                 <td className={cellClass(i,'pickup_time')} data-label="Hora entrega">
                                                     <input type="time" aria-label={`Hora de entrega, fila ${i+1}`} value={r.pickup_time} onChange={e=>updateRow(i,'pickup_time',e.target.value)}/>
                                                 </td>
+                                                <td className={cellClass(i,'pickup_mileage')} data-label="Millaje entrega">
+                                                    <input type="number" inputMode="numeric" min="0" aria-label={`Millaje de entrega, fila ${i+1}`} value={r.pickup_mileage} onChange={e=>updateRow(i,'pickup_mileage',e.target.value)}/>
+                                                </td>
                                                 <td className={cellClass(i,'return_date')} data-label="Devolución">
                                                     <input type="date" aria-label={`Fecha de regreso, fila ${i+1}`} value={r.return_date} onChange={e=>updateRow(i,'return_date',e.target.value)}/>
                                                 </td>
                                                 <td className={cellClass(i,'return_time')} data-label="Hora devolución">
                                                     <input type="time" aria-label={`Hora de devolución, fila ${i+1}`} value={r.return_time} onChange={e=>updateRow(i,'return_time',e.target.value)}/>
                                                 </td>
+                                                <td className={cellClass(i,'return_mileage')} data-label="Millaje regreso">
+                                                    <input type="number" inputMode="numeric" min="0" aria-label={`Millaje de regreso, fila ${i+1}`} value={r.return_mileage} onChange={e=>updateRow(i,'return_mileage',e.target.value)}/>
+                                                </td>
+
                                                 <td className={cellClass(i,'has_signature')} data-label="Firma">
                                                     <input type="checkbox" aria-label={`Firma, fila ${i+1}`} checked={r.has_signature} onChange={e=>updateRow(i,'has_signature',e.target.checked)}/>
                                                 </td>
@@ -327,18 +336,27 @@ async function scanSheet(file){
                             </button>
                         
                         {warnings.length>0 && tripCount > 0 && (
-                            <div className="av-alert af-alert-warning dl-warnings" role="status">
-                                <AlertTriangle size={16}/>
-                                <ul>
-                                    {warnings.map((w,k)=>(
-                                        <li key={k}>{w}</li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
+                        <div className="av-alert af-alert-warning dl-warnings" role="status">
+                            <AlertCircle size={16}/>
+                            <ul>
+                                {warnings.map((w,k)=>(<li key={k}>{w}</li>))}
+                            </ul>
+                        </div>
+
+                    )}
 
                         {status.type==='error' && (
-                            <div className="av-alert av-alert-error"><AlertCircle size={16}/>{status.text}</div>
+                            <div className="av-alert av-alert-error"><AlertCircle size={16}/>
+                            <div>
+                                {status.text}
+                                {submitted && errorLines.length>0 && (
+                                    <ul>
+                                        {errorLines.map(n=><li key={n}></li>)}
+                                    </ul>
+                                )}
+                            </div>
+                                
+                                </div>
                         )}
 
                         {status.type==='warning' && (

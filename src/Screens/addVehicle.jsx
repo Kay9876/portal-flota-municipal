@@ -10,7 +10,13 @@ const emptyForm = {
     model: '',
     year: '',
     license_plate: '',
-    vin: ''}
+    vin: '',
+    mileage: '',
+    vehicle_price: '',
+    purchase_date: ''
+
+
+}
 
 
 const PHOTO_BUCKET='vehicle-photos'
@@ -65,7 +71,14 @@ export default function AddVehicle({onDone}){
     },[])
     useEffect(()=>()=>{if(photo?.url) URL.revokeObjectURL(photo.url)},[photo])
     
-        const errors=useMemo(()=>validateVehicle(form),[form])
+        const errors=useMemo(()=>
+        {const e={...validateVehicle(form)}
+        const miles=Number(form.mileage)
+        if(form.mileage!=='' &&(!Number.isInteger(miles) || miles<0)) e.mileage='El millaje debe ser un número entero positivo.'
+        if(form.vehicle_price!=='' && Number(form.vehicle_price)<0) e.vehicle_price='El precio de compra debe ser un número positivo.'
+        const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Puerto_Rico'})
+        if(form.purchase_date && form.purchase_date>today) e.purchase_date='La fecha de compra no puede ser en el futuro.'
+        return e},[form])
         const isValid=Object.keys(errors).length===0
         
 
@@ -108,7 +121,7 @@ export default function AddVehicle({onDone}){
 
         async function handleSubmit(e){
             e.preventDefault()
-            setTouched({department_id:true,manufacturer:true,model:true,year:true,license_plate:true,vin:true})
+            setTouched({department_id:true,manufacturer:true,model:true,year:true,license_plate:true,vin:true, mileage:true,vehicle_price:true,purchase_date:true})
             if(!isValid) return
             setStatus({type:'saving',text:'Guardando vehículo...'})
             const license_plate=normalizePlate(form.license_plate)
@@ -130,6 +143,10 @@ export default function AddVehicle({onDone}){
                 license_plate:license_plate,
                 vin:form.vin,
                 image_path:imagePath,
+                base_mileage:form.mileage==='' ? null : Number(form.mileage),
+                total_mileage:form.mileage==='' ? null : Number(form.mileage),
+                vehicle_price:form.vehicle_price==='' ? null : Number(form.vehicle_price),
+                purchase_date:form.purchase_date||null,
                 is_active:true
             })
             if(error){
@@ -257,6 +274,52 @@ export default function AddVehicle({onDone}){
                             aria-describedby="vin-error"
                         />
                     </Field>
+                    <Field id='mileage' label= "Millaje actual (opcional)" error={errors.mileage} touched={touched.mileage}>
+                        <input
+                            type="number"
+                            id="mileage"
+                            min="0"
+                            step="1"
+                            value={form.mileage}
+                            onChange={set('mileage')}
+                            onBlur={blur('mileage')}
+                            aria-invalid={!!errors.mileage}
+                            aria-describedby="mileage-help"
+                        />
+                    <p className="av-help" id="mileage-help">Si no conoces el millaje, déjalo en blanco y se actualizará solo con el primer registro diario o de llave o de combustible.</p>
+                    {Number(form.mileage) > 500000 && (
+                        <div className="av-warning">
+                            El millaje ingresado es muy alto. Por favor, verifica la información.
+                        </div>
+                    )}
+                    </Field>
+
+                    <div className="av-row">
+                        <Field id="vehicle_price" label="Precio de compra (opcional)" error={errors.vehicle_price} touched={touched.vehicle_price}>
+                            <input
+                                type="number"
+                                id="vehicle_price"
+                                min="0"
+                                step="0.01"
+                                value={form.vehicle_price}
+                                onChange={set('vehicle_price')}
+                                onBlur={blur('vehicle_price')}
+                                aria-invalid={!!errors.vehicle_price}
+                                aria-describedby="vehicle_price-error"
+                            />
+                        </Field>
+                        <Field id="purchase_date" label="Fecha de compra (opcional)" error={errors.purchase_date} touched={touched.purchase_date}>
+                            <input
+                                type="date"
+                                id="purchase_date"
+                                value={form.purchase_date}
+                                onChange={set('purchase_date')}
+                                onBlur={blur('purchase_date')}
+                                aria-invalid={!!errors.purchase_date}
+                                aria-describedby="purchase_date-error"
+                            />
+                        </Field>
+                    </div>
                     <div className={`av-field av-photo-field ${photoError ? 'has-error' : ''}`}>
                         <label htmlFor="photo">Foto del vehículo (opcional)</label>
                         <div

@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
   const { data: departments, error: departmentsError } = await admin.from('departments').select('id,name').order('name')
   if (departmentsError) return respond({ error: `No se pudieron cargar los departamentos: ${departmentsError.message}` }, 500)
   const { data: permissionRows, error: permissionError } = await admin.from('user_permissions')
-    .select('user_id,department_id,can_view_vehicle,can_create_vehicle,can_update_vehicle,can_decommission_vehicle')
+    .select('user_id,department_id,can_view_vehicle,can_create_vehicle,can_update_vehicle,can_decommission_vehicle, can_create_forms')
   if (permissionError) return respond({ error: `No se pudieron cargar los permisos: ${permissionError.message}` }, 500)
 
   const authUsers: Array<{ id: string; email?: string }> = []

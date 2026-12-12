@@ -316,3 +316,6 @@
     border-radius: 8px;
     border: 1px solid #e5e7eb;
 }
+
+.av-help { margin: 4px 0 0; font-size: 0.85rem; color: #5b6675; }
+.av-warning { margin: 4px 0 0; font-size: 0.85rem; color: #8a5300; }

@@ -28,12 +28,12 @@ export default function AddDailyLog({onDone, initialVehicleId=''}){
 
     async function load(){
         const [v,d,t]= await Promise.all([
-            supabase.from('vehicles').select('id,license_plate,manufacturer,model,total_mileage,departments(name)').order('license_plate'),
+            supabase.from('vehicles').select('id,license_plate,manufacturer,model,total_mileage,department_id,departments(name)').order('license_plate'),
             supabase.from('departments').select('id,name').order('name'),
             supabase.from('document_templates').select('id').eq('slug',TEMPLATE_SLUG).single()
         ])
-        if (v.error) console.error('Error loading vehicles',v.error)
-            setVehicles(v.data||[])
+
+        setVehicles(v.data||[])
         setDepartments(d.data||[])
         setTemplateId(t.data?.id||null)
 }
@@ -161,6 +161,7 @@ async function scanSheet(file){
             if(error){
                let text=`Error al guardar el registro diario: ${error.message}`
                if(error.code==='23505') text='Ya existe un registro diario para este vehículo en la fecha indicada.'
+               if(error.code==='42501') text='No tiene permiso para guardar registros diarios. Contacte al administrador.'
                setStatus({type:'error',text})
                return
             } 
@@ -244,7 +245,7 @@ async function scanSheet(file){
                                 </div>
                                 {vehicle && (
                                     <p>
-                                        Fabricante: {vehicle.manufacturer} | Modelo: {vehicle.model} | Ultimo millaje: {vehicle.total_mileage != null ? Number(vehicle.total_mileage).toLocaleString('en-US') : 'Sin registro'} millas | Departamento: {vehicle.departments?.name || 'N/A'}
+                                        Fabricante: {vehicle.manufacturer} | Modelo: {vehicle.model} | Último millaje: {vehicle.total_mileage != null ? Number(vehicle.total_mileage).toLocaleString('en-US') + ' millas' : 'Sin registro'} | Departamento: {vehicle.departments?.name || 'N/A'}
 
                                     </p>
                                 )}

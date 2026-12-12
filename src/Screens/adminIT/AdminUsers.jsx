@@ -6,7 +6,7 @@ const blankForm = {
   first_name: '', last_name: '', second_last_name: '', email: '', password: '',
   department_id: '', is_admin: false, is_global_viewer: false, is_director: false, is_active: true,
   can_view_vehicle: false, can_create_vehicle: false, can_update_vehicle: false,
-  can_decommission_vehicle: false, is_mechanic: false, is_kiosk: false,
+  can_decommission_vehicle: false, can_create_forms: false, is_mechanic: false, is_kiosk: false,
 }
 
 function errorText(error) {
@@ -19,8 +19,27 @@ function errorText(error) {
 
 async function invokeAdminFunction(name, body) {
   const { data, error } = await supabase.functions.invoke(name, { body })
-  if (error) throw new Error(error.message || `No se pudo ejecutar ${name}.`)
+
+  if (error) {
+    let message = `No se pudo ejecutar ${name}.`
+
+    if (error.context instanceof Response) {
+      try {
+        const errorBody = await error.context.json()
+
+        if (typeof errorBody?.error === 'string' && errorBody.error) {
+          message = errorBody.error
+        }
+      } catch {
+        // Keep the default Spanish error message.
+      }
+    }
+
+    throw new Error(message)
+  }
+
   if (data?.error) throw new Error(data.error)
+
   return data
 }
 
@@ -81,6 +100,7 @@ export default function AdminUsers({ onBack }) {
       can_create_vehicle: user.permission?.can_create_vehicle === true,
       can_update_vehicle: user.permission?.can_update_vehicle === true,
       can_decommission_vehicle: user.permission?.can_decommission_vehicle === true,
+      can_create_forms: user.permission?.can_create_forms === true,
     })
     setMessage(null)
     setPage('form')
@@ -93,7 +113,7 @@ export default function AdminUsers({ onBack }) {
         if(name==='is_kiosk' && checked) {
           Object.assign(next,{
             is_admin: false, is_global_viewer: false, is_director: false,is_mechanic: false,
-            can_view_vehicle: false, can_create_vehicle: false, can_update_vehicle: false, can_decommission_vehicle: false
+            can_view_vehicle: false, can_create_vehicle: false, can_update_vehicle: false, can_decommission_vehicle: false, can_create_forms: false
           })
         }
       return next})
@@ -115,6 +135,7 @@ export default function AdminUsers({ onBack }) {
         is_mechanic: form.is_mechanic, is_kiosk: form.is_kiosk,
         can_view_vehicle: form.can_view_vehicle, can_create_vehicle: form.can_create_vehicle,
         can_update_vehicle: form.can_update_vehicle, can_decommission_vehicle: form.can_decommission_vehicle,
+        can_create_forms: form.can_create_forms,
       }
       const successText = editing ? 'Los cambios del usuario se guardaron correctamente.' : 'El usuario se creó correctamente.'
       if (editing) {
@@ -212,7 +233,8 @@ export default function AdminUsers({ onBack }) {
             <label className="admin-check"><input type="checkbox" name="can_view_vehicle" checked={form.can_view_vehicle} onChange={updateField} /><span><strong>Ver vehículos</strong><small>Consultar vehículos del departamento.</small></span></label>
             <label className="admin-check"><input type="checkbox" name="can_create_vehicle" checked={form.can_create_vehicle} onChange={updateField} /><span><strong>Crear vehículos</strong><small>Registrar vehículos nuevos.</small></span></label>
             <label className="admin-check"><input type="checkbox" name="can_update_vehicle" checked={form.can_update_vehicle} onChange={updateField} /><span><strong>Editar vehículos</strong><small>Actualizar datos de vehículos.</small></span></label>
-            <label className="admin-check"><input type="checkbox" name="can_decommission_vehicle" checked={form.can_decommission_vehicle} onChange={updateField} /><span><strong>Decomisar vehículos</strong><small>Dar de baja vehículos del departamento. Su historial no se borra</small></span></label>
+            <label className="admin-check"><input type="checkbox" name="can_decommission_vehicle" checked={form.can_decommission_vehicle} onChange={updateField} /><span><strong>Decomisar vehículos</strong><small>Dar de baja vehículos, requiere un permiso especial. Su historial no se borra</small></span></label>
+            <label className="admin-check"><input type="checkbox" name="can_create_forms" checked={form.can_create_forms} onChange={updateField} /><span><strong>Registrar formularios</strong><small>Permite registrar uso diario, control de llaves y recibos de combustible.</small></span></label>
           </div>
           </>)}
           <p className="admin-help">Los permisos por departamento se reemplazan por la selección actual al guardar. Si no seleccionas un departamento, no se asignará una fila de permisos.</p>

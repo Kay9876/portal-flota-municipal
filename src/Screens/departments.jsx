@@ -74,13 +74,13 @@ export default function Departments() {
       })
     } else {
       setDepartmentName('')
+      await loadDepartments()
+
       setMessage({
         type: 'success',
         text: 'Departamento creado correctamente.',
       })
-      await loadDepartments()
     }
-
     setSaving(false)
   }
 
@@ -158,7 +158,6 @@ export default function Departments() {
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>ID</th>
                   <th>Nombre</th>
                   <th>Fecha de creación</th>
                 </tr>
@@ -167,7 +166,6 @@ export default function Departments() {
               <tbody>
                 {departments.map(department => (
                   <tr key={department.id}>
-                    <td>{department.id}</td>
                     <td>{department.name}</td>
                     <td>
                       {department.created_at

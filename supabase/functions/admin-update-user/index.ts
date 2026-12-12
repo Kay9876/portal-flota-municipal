@@ -79,11 +79,13 @@ Deno.serve(async (req) => {
   const canCreate = !isKiosk && body.can_create_vehicle === true
   const canUpdate = !isKiosk && body.can_update_vehicle === true
   const canDecommission = !isKiosk && body.can_decommission_vehicle === true
+  const canForms = !isKiosk && body.can_create_forms === true
   if (departmentId !== null && (canView || canCreate || canUpdate || canDecommission)) {
     const { error: permissionInsertError } = await admin.from('user_permissions').insert({
       user_id: userId, department_id: departmentId,
       can_view_vehicle: canView, can_create_vehicle: canCreate, can_update_vehicle: canUpdate,
       can_decommission_vehicle: canDecommission,
+      can_create_forms: canForms,
       granted_by: authData.user.id,
     })
     if (permissionInsertError) return respond({ error: `El perfil se guardó, pero no se pudieron guardar los permisos: ${permissionInsertError.message}` }, 500)

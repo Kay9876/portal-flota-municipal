@@ -1,3 +1,17 @@
+import {MAX_TRIP_MILES, MAX_JUMP_MILES} from './mileage'
+
+export const REQUIRED={
+    driver_name:'nombre',
+    user_department_id:'oficina',
+    destination: 'lugar/propósito',
+    pickup_date:'fecha de entrega',
+    pickup_time:'hora de entrega',
+    pickup_mileage:'millaje de entrega',
+    return_date:'fecha de devolución',
+    return_time:'hora de devolución',
+    return_mileage:'millaje de devolución'
+}
+
 export const emptyRow=()=>({
     key: crypto.randomUUID(),
     driver_name: '',
@@ -8,6 +22,8 @@ export const emptyRow=()=>({
     destination: '',
     pickup_date: '',
     pickup_time: '',
+    pickup_mileage: '',
+    return_mileage: '',
     return_date: '',
     return_time: '',
     has_signature: false,
@@ -15,8 +31,9 @@ export const emptyRow=()=>({
     doubtful: []
 })
 
-export const isBlankRow=row=>!row.driver_name.trim() && !row.driver_license_num.trim() && !row.destination.trim() && !row.pickup_date.trim() && !row.pickup_time.trim() && !row.return_date.trim() && !row.return_time.trim()
-
+const isEmpty=(v)=>String(v??'').trim()===''
+export const isBlankRow=(row)=>
+['driver_name', 'driver_license_num','passenger_name','destination','pickup_time','return_date','return_time', 'return_mileage'].every(k=>isEmpty(row[k]))
 export const normText=(s)=>
 (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 
@@ -73,9 +90,6 @@ export function aiToRow(value,type){
     }
     export function rowsToPayload(rows,vehicleId,scanId){
         return rows.filter(r=>!isBlankRow(r)).map(r=>{
-            const pickup=toTimestamp(r.pickup_date,r.pickup_time)
-            const hasReturn=!!(r.return_date||r.return_time)
-            const handover=hasReturn ? toTimestamp(r.return_date||r.pickup_date,r.return_time) : pickup
             return ({
             vehicle_id: Number(vehicleId),
             scan_id: scanId??null,
@@ -86,9 +100,13 @@ export function aiToRow(value,type){
             user_department_id: r.user_department_id ? Number(r.user_department_id) : null,
             passenger_name: r.passenger_name.trim()||null,
             destination: r.destination.trim()||null,
-            key_pickup:pickup,
-            key_handover:handover,
-            return_unknown: !hasReturn,
+            key_pickup: toTimestamp(r.pickup_date,r.pickup_time),
+            key_handover:toTimestamp(r.return_date,r.return_time),
+            return_unknown: false,
+            pickup_mileage: toInt(r.pickup_mileage),
+            return_mileage: toInt(r.return_mileage),
+            
+
             has_signature: r.has_signature===true,
         source: scanId ? 'papel' : 'manual'})
     })
@@ -99,11 +117,14 @@ export function aiToRow(value,type){
             ...emptyRow(),
             pickup_date: prevRow.pickup_date||'',
             user_department_id: prevRow.user_department_id||'',
-            user_department: prevRow.user_department||''
+            user_department: prevRow.user_department||'',
+            pickup_mileage: prevRow.return_mileage||'',
+
         }}
 
     const minutesBetween=(a,b)=>(new Date(b)-new Date(a))/60000
-    const fmtTime=(iso)=>new Date(iso).toLocaleString('en-PR',{timeZone:'America/Puerto_Rico',hour12:false,hour:'2-digit',minute:'2-digit'})
+    const fmtWhen=(ts)=>new Date(ts).toLocaleString('en-US',{timeZone:'America/Puerto_Rico',hour12:false,month:'2-digit',day:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
+    const fmt= (n)=>Number(n).toLocaleString('en-US')
 
     export function validateRows(rows,vehicle){
         const errors={}
@@ -114,31 +135,49 @@ export function aiToRow(value,type){
             if(isBlankRow(r)) return
             const n=i+1
             const e={}
-            if(!r.driver_name) e.driver_name='Ingrese el nombre del conductor'
-            if(!r.pickup_date) e.pickup_date='Ingrese la fecha de salida'
-            if(!r.pickup_time) e.pickup_time='Ingrese la hora de salida'
 
-            const pickup=toTimestamp(r.pickup_date,r.pickup_time)
-            const hasReturn=!!(r.return_date||r.return_time)
-            const handover=hasReturn ? toTimestamp(r.return_date||r.pickup_date,r.return_time) : null
-            
-            if(pickup && handover && new Date(handover)<new Date(pickup)) e.return_time='La hora de devolución no puede ser antes que la hora de salida'
-           if(Object.keys(e).length){errors[i]=e; return}
+            for(const[key,label] of Object.entries(REQUIRED)){
+                if(isEmpty(r[key])) e[key]=`Ingrese ${label}`
+            }
+            const pm = toInt(r.pickup_mileage)
+            const rm = toInt(r.return_mileage)
+            if(pm!==null &&  (Number.isNaN(pm) || pm<0)) e.pickup_mileage='Millaje de salida inválido'
+            if(rm!==null &&  (Number.isNaN(rm) || rm<0)) e.return_mileage='Millaje de devolución inválido'
+            else if(pm!==null && rm!==null && rm<pm) e.return_mileage='Millaje de devolución no puede ser menor que el de salida'
 
-           if(!hasReturn) warnings.push(`Fila ${n}: no se ha registrado la devolución del préstamo`)
-           else if(r.return_date && !r.return_time) warnings.push(`Fila ${n}: no se ha registrado la hora de devolución del préstamo`)
-            if(handover &&minutesBetween(pickup,handover)>12*60) warnings.push(`Fila ${n}: el préstamo se ha registrado con más de 12 horas de duración (${fmtTime(pickup)} - ${fmtTime(handover)})`)
-            if(vehicle?.department_id && r.user_department_id && Number(r.user_department_id)!==Number(vehicle.department_id)) warnings.push(`Fila ${n}: el departamento del usuario no coincide con el departamento del vehículo`)
-            
-                loans.push({n,start:new Date(pickup),end:handover ? new Date(handover) : new Date(pickup),who:r.driver_name })
+            const pickup = toTimestamp(r.pickup_date,r.pickup_time)
+            const handover = toTimestamp(r.return_date,r.return_time)
+            if(pickup && handover && minutesBetween(pickup,handover)<0) e.return_time='Hora de devolución no puede ser menor que la de salida'
+
+            if(Object.keys(e).length){errors[i]=e; return}
+
+            if(minutesBetween(pickup,handover)>60*24) warnings.push(`Fila ${n}: La diferencia entre la hora de salida y la de devolución es mayor a 24 horas.`)
+            if(vehicle?.department_id && Number(r.user_department_id)!==Number(vehicle.department_id)) warnings.push(`Fila ${n}: El departamento del usuario no coincide con el departamento asignado al vehículo.`)
+            if(vehicle && pm!==null && rm!==null && rm-pm>300) warnings.push(`Fila ${n}: La diferencia entre el millaje de salida y el de devolución es mayor a 300 millas.`)
+            loans.push({i,n,start: new Date(pickup),end:new Date(handover),pm,rm})
         })
-        loans.sort((a,b)=>a.start-b.start)
-        for(let i=1;i<loans.length;i++){
-            const prev=loans[i-1]
-            const curr=loans[i]
-            if(curr.start<prev.end) warnings.push(`Fila ${curr.n}: el préstamo se ha registrado con un solapamiento con la fila ${prev.n} (${fmtTime(prev.start)} - ${fmtTime(prev.end)})`)
-        }
+            loans.sort((a,b)=>a.start-b.start)
+            const last=vehicle?.total_mileage!=null ?  Number(vehicle.total_mileage) : null
+
+            loans.forEach((curr,j)=>{
+                const prev=loans[j-1]
+                if(prev && curr.start<prev.end){
+                    errors[curr.i]={pickup_time:`La hora de salida se superpone con la de devolución del préstamo anterior (fila ${prev.n}).`}
+                    return
+                }
+
+            if(prev){
+
+            if(curr.pm>prev.rm) warnings.push(`Fila ${curr.n}: El millaje de salida es mayor que el de devolución del préstamo anterior (fila ${prev.n}).`)
+            else if(curr.pm<prev.rm) warnings.push(`Fila ${curr.n}: El millaje de salida es menor que el de devolución del préstamo anterior (fila ${prev.n}).`)
+
+            } else if(last!==null){
+                if(curr.pm<last) warnings.push(`Fila ${curr.n}: El millaje de salida es menor que el millaje total del vehículo (${fmt(last)} millas).`)
+                if(curr.pm-last>MAX_JUMP_MILES) warnings.push(`Fila ${curr.n}: El millaje de salida es mayor que ${MAX_JUMP_MILES} millas desde el millaje total del vehículo (${fmt(last)} millas).`)
+            }
+        })
         return {errors,warnings}
+
     }
 
 

@@ -57,7 +57,26 @@ Deno.serve(async (req) => {
     email_confirm: true,
     user_metadata: { must_change_password: true },
   })
-  if (createError || !created.user) return respond({ error: createError?.message || 'No se pudo crear la cuenta.' }, 400)
+if (createError) {
+  if (
+    createError.code === 'email_exists' ||
+    createError.code === 'user_already_exists'
+  ) {
+    return respond({
+      error: 'Ya existe un usuario con ese correo'
+    }, 409)
+  }
+
+  return respond({
+    error: createError.message || 'No se pudo crear la cuenta.'
+  }, 400)
+}
+
+if (!created.user) {
+  return respond({
+    error: 'No se pudo crear la cuenta.'
+  }, 400)
+}
 
   const { data: updatedProfile, error: insertError } = await adminClient.from('profiles').update({
     id: created.user.id,
@@ -89,7 +108,8 @@ Deno.serve(async (req) => {
   const canCreate = !isKiosk && body.can_create_vehicle === true
   const canUpdate = !isKiosk &&body.can_update_vehicle === true
   const canDecommission = !isKiosk && body.can_decommission_vehicle === true
-  if (departmentId !== null && (canView || canCreate || canUpdate || canDecommission)) {
+  const canForms = !isKiosk && body.can_create_forms === true
+  if (departmentId !== null && (canView || canCreate || canUpdate || canDecommission || canForms)) {
     const { error: permissionError } = await adminClient.from('user_permissions').insert({
       user_id: created.user.id,
       department_id: departmentId,
@@ -97,6 +117,7 @@ Deno.serve(async (req) => {
       can_create_vehicle: canCreate,
       can_update_vehicle: canUpdate,
       can_decommission_vehicle: canDecommission,
+      can_create_forms: canForms,
       granted_by: authData.user.id,
     })
     if (permissionError) {

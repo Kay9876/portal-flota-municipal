@@ -6,17 +6,15 @@ export function filterByDepartment(vehicles, departmentId) {
     return vehicles.filter((v) => String(v.department_id) === String(departmentId))
 }
 
-// Total, active and out-of-service vehicles. A vehicle with no value in is_active
-// counts as active, the same rule the vehicle list uses.
-export function countFleet(vehicles) {
-    const total = vehicles.length
-    const active = vehicles.filter(isVehicleActive).length
-    return { total, active, outOfService: total - active }
+// Vehicles ready for use easier to understand
+export function countReady(vehicles,keyRows ){
+    const out=new Set(keyRows.filter((isKeyOut)).map((k)=>k.vehicle_id))
+    return vehicles.filter((v)=>(v.status ?? 'activo') === 'activo' && !out.has(v.id)).length
 }
 
-// Vehicles that are in the workshop right now (is_in_maintenance = true).
+// Vehicles that are in the workshop right now (status = 'en_mantenimiento', set by the maintenance trigger).
 export function countInWorkshop(vehicles) {
-    return vehicles.filter((v) => v.is_in_maintenance === true).length
+    return vehicles.filter((v) => v.status === 'en_mantenimiento').length
 }
 
 // Key records that were picked up and never handed back.

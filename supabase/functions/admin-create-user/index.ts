@@ -57,8 +57,26 @@ Deno.serve(async (req) => {
     email_confirm: true,
     user_metadata: { must_change_password: true },
   })
-  if (createError || !created.user) return respond({ error: createError?.message || 'No se pudo crear la cuenta.' }, 400)
+  if (createError) {
+  if (
+    createError.code === 'email_exists' ||
+    createError.code === 'user_already_exists'
+  ) {
+    return respond({
+      error: 'Ya existe un usuario con ese correo'
+    }, 409)
+  }
 
+  return respond({
+    error: createError.message || 'No se pudo crear la cuenta.'
+  }, 400)
+}
+
+if (!created.user) {
+  return respond({
+    error: 'No se pudo crear la cuenta.'
+  }, 400)
+}
   const { data: updatedProfile, error: insertError } = await adminClient.from('profiles').update({
     id: created.user.id,
     first_name,

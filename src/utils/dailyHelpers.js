@@ -14,7 +14,7 @@ export const emptyRow=()=>({
     doubtful: []
 })
 
-export const isBlankRow=row=>!row.departure_date && !row.driver_name && !row.user_department_id && !row.destination && !row.departure_time && !row.departure_mileage && !row.arrival_time && !row.arrival_mileage
+export const isBlankRow=row=> !row.driver_name && !row.destination && !row.departure_time && !row.departure_mileage && !row.arrival_time && !row.arrival_mileage
 
 export const normText=(s)=>
 (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
@@ -115,11 +115,11 @@ export function aiToRow(value,type){
             if(prev===null){
                 const last=vehicle?.total_mileage!=null ? Number(vehicle.total_mileage) : null
                 if(last!==null && dep!==null && dep<last) warnings.push(`Fila ${n}: El millaje de salida (${fmt(dep)}) es menor que el millaje total registrado del vehículo (${fmt(last)})`)
-             else if(last!==null && dep!==null && dep>last) warnings.push(`Fila ${n}: El millaje de salida (${fmt(dep)}) es mayor que el millaje de llegada de la fila anterior (${fmt(last)})`)}
+             else if(last!==null && dep!==null && dep-last>1000) warnings.push(`Fila ${n}: son ${fmt(dep-last)} millas más que el millaje total registrado del vehículo (${fmt(last)}). Verifique que no sobre un dígito.`)}
             else{
 
                 const prevArrival=toInt(prev.arrival_mileage)
-                if (prevArrival!==null && dep!==null && dep!==prevArrival){warnings.push(dep>prevArrival ? `Fila ${n}: El millaje de salida (${fmt(dep)}) es mayor que el millaje de llegada de la fila anterior(${fmt(prevArrival)})` : `Fila ${n}: El millaje de salida (${fmt(dep)}) es menor que el millaje de llegada de la fila anterior (${fmt(prevArrival)})`)}
+                if (prevArrival!==null && dep!==null && dep!==prevArrival){warnings.push(dep>prevArrival ? `Fila ${n}: El millaje de salida (${fmt(dep)}) es mayor que el millaje de llegada de la fila anterior (${fmt(prevArrival)})` : `Fila ${n}: El millaje de salida (${fmt(dep)}) es menor que el millaje de llegada de la fila anterior (${fmt(prevArrival)})`)}
             }
             prev=r
         })

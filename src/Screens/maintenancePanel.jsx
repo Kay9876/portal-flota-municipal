@@ -37,7 +37,7 @@ const ACTIONS={
 const ACTION_LABEL={
     agendar: 'Darle una cita',
     reagendar: 'Cambiar la cita',
-    recibir: 'El vehiculo llegó al taller',
+    recibir: 'El vehículo llegó al taller',
     piezas: 'Esperando piezas',
     continuar: 'Llegaron las piezas',
     completar: 'Terminar reparación',
@@ -46,12 +46,12 @@ const ACTION_LABEL={
 
 function nextStepText(r, isMechanic){
     if(isMechanic){
-        if(r.status==='nueva') return 'Dale una cita, o marquelo como recibido si ya llegó al taller'
+        if(r.status==='nueva') return 'Dale una cita, o márcalo como recibido si ya llegó al taller'
         if(r.status==='agendada') return 'Marcar como recibido si ya llegó al taller'
         if(r.status==='en_taller') return 'Marcar como completado si ya terminó la reparación'
         if(r.status==='esperando_piezas') return 'Marcar como completado si ya llegaron las piezas'
     } else{
-        if(r.status==='nueva') return 'Esperando que un mecánico le de una cita'
+        if(r.status==='nueva') return 'Esperando que un mecánico le dé una cita'
         if(r.status==='agendada') return 'Esperando que un mecánico marque el vehículo como recibido'
         if(r.status==='en_taller') return 'Esperando que un mecánico marque la reparación como completada'
         if(r.status==='esperando_piezas') return 'Esperando que un mecánico marque la reparación como completada'
@@ -148,10 +148,10 @@ export default function MaintenancePanel({profile, onReport}){
         <div className="mp-heading">
             <div>
                 <h1><Wrench size={26} /> Mantenimiento</h1>
-                <p>{isMechanic ? 'Aqui llegan los reportes de mantenimiento' : 'Aqui puedes gestionar el mantenimiento de los vehiculos'}</p>
+                <p>{isMechanic ? 'Aquí llegan los reportes de mantenimiento' : 'Aquí puedes gestionar el mantenimiento de los vehículos'}</p>
                 </div>
             <div className="mp-heading-actions">
-                <button type="button" className="av-btn av-btn-primary mp-big" onClick={()=>onReport()}><Plus size={18} strokeWidth={2} /> Reportar averia</button>
+                <button type="button" className="av-btn av-btn-primary mp-big" onClick={()=>onReport()}><Plus size={18} strokeWidth={2} /> Reportar avería</button>
                 </div>
             </div>
         <div className="mp-stats">
@@ -187,7 +187,7 @@ export default function MaintenancePanel({profile, onReport}){
                         <li key={r.id}>
                             <span className="mp-time">{new Date(r.scheduled_at).toLocaleTimeString('es-PR',{hour:'numeric',minute:'2-digit'})}</span>
                             <strong>{r.vehicles?.license_plate}</strong>
-                            <span>{r.vehicles?.manufacturer} {r.vehicles?.model}  . {categoryLabel(r.category)}</span>
+                            <span>{r.vehicles?.manufacturer} {r.vehicles?.model}  · {categoryLabel(r.category)}</span>
                         </li>
                     ))}
                 </ol>
@@ -253,7 +253,7 @@ export default function MaintenancePanel({profile, onReport}){
 
                 <div className="mp-vehicle">
                     <strong>{request.vehicles?.license_plate}</strong>
-                    <span>{request.vehicles?.manufacturer} {request.vehicles?.model}  . {request.vehicles?.departments?.name || 'Sin departamento'}</span>
+                    <span>{request.vehicles?.manufacturer} {request.vehicles?.model}  · {request.vehicles?.departments?.name || 'Sin departamento'}</span>
                 </div>
 
                 <p className="mp-desc"><span className="mp-cat">{categoryLabel(request.category)}</span> {request.description}</p>
@@ -378,10 +378,10 @@ export default function MaintenancePanel({profile, onReport}){
                         <h2 id="complete-title">Completar solicitud #{row.folio}</h2>
                         <button type="button" className="mp-x" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
                     </div>
-                    <p className="mp-dialog-sub"><strong>{row.vehicles?.license_plate}</strong> . {row.vehicles?.manufacturer} {row.vehicles?.model} . {categoryLabel(row.category)} . #{row.folio}</p>
+                    <p className="mp-dialog-sub"><strong>{row.vehicles?.license_plate}</strong> · {row.vehicles?.manufacturer} {row.vehicles?.model} · {categoryLabel(row.category)}</p>
 
                     <div className={`av-field ${submitted && errors.work_done ? 'has-error' : ''}`}>
-                        <label htmlFor="work_done"> 1. Que se arreglo? </label>
+                        <label htmlFor="work_done"> 1. ¿Qué se arregló? </label>
                         <textarea id="work_done" value={f.work_done} onChange={set('work_done')} placeholder="Ej. Cambio de frenos, aceite y filtro"/>
                         {submitted && errors.work_done && <div className="av-error">{errors.work_done}</div>}
             </div>

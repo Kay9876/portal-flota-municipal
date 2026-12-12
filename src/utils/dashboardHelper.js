@@ -14,9 +14,9 @@ export function countFleet(vehicles) {
     return { total, active, outOfService: total - active }
 }
 
-// Vehicles that are in the workshop right now (is_in_maintenance = true).
+// Vehicles that are in the workshop right now (status = 'en_mantenimiento', set by the maintenance trigger).
 export function countInWorkshop(vehicles) {
-    return vehicles.filter((v) => v.is_in_maintenance === true).length
+    return vehicles.filter((v) => v.status === 'en_mantenimiento').length
 }
 
 // Key records that were picked up and never handed back.

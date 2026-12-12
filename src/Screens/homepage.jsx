@@ -146,7 +146,7 @@ function HomeFleetToday() {
       const [veh, keys, daily, fuel, incidents] = await Promise.all([
         supabase
           .from('vehicles')
-          .select('id, department_id, is_active, manufacturer, model, license_plate, departments(name)'),
+          .select('id, department_id, is_active, status, manufacturer, model, license_plate, departments(name)'),
         supabase
          .from('key_register')
           .select('vehicle_id, kr_date, key_pickup, key_handover, return_unknown, driver_name')

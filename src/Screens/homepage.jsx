@@ -350,16 +350,16 @@ export default function Homepage({ user, onSignOut }) {
   useEffect(() => {
     if (!profile) { setCanAddVehicle(false); setCanRegister(false); return }
     let alive = true
-    async function loadCanAddVehicle() {
-      const { data } = await supabase.from('user_permissions').select('id').eq('user_id', user.id).eq('can_create_vehicle', true).limit(1)
-      const{data: forms} = await supabase.from('user_permissions').select('id').eq('user_id', user.id).eq('can_create_forms', true).limit(1)
+    async function loadPermissions() {
+      const { data } = await supabase.from('user_permissions').select('can_create_vehicle, can_create_forms').eq('user_id', user.id)
       if (!alive) return
-        setCanAddVehicle(canCreateVehicle(data, profile))
-        setCanRegister(profile.is_active === true && (forms?.length ?? 0) > 0)
+      const rows= data || []
+        setCanAddVehicle(canCreateVehicle(rows.filter(r=>r.can_create_vehicle), profile))
+        setCanRegister(profile.is_active === true && rows.some(r=>r.can_create_forms))
       
 
     }
-    loadCanAddVehicle()
+    loadPermissions()
     return () => { alive = false }
   }, [user.id, profile])
 

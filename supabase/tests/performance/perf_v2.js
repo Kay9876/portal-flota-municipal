@@ -122,7 +122,7 @@ export const options={
             ['auditor_decommission_candidates', {p_age_years:10, p_idle_days:60, p_mileage:150000, p_top:20}],
         ]
         const t0=Date.now()
-        const res=calls.map(([fn,args])=>http.post(`${URL}/rest/v1/rpc/${fn}`,JSON.stringify(args),p))
+        const res=http.batch(calls.map(([fn,args])=>['POST', `${URL}/rest/v1/rpc/${fn}`, JSON.stringify(args), p]))
         const send=http.post(`${URL}/functions/v1/send-analytical-report`,
             {report: http.file(PDF,'reporte-analitico.pdf', 'application/pdf')},
             {headers:{apikey:KEY,Authorization:`Bearer ${data.reportToken}`},tags:{type:'send'}})

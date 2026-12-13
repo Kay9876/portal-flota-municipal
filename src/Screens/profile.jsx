@@ -58,7 +58,13 @@ export default function Profile({
 
             <div>
               <span>Departamento</span>
-              <strong>{profile?.departments?.name || 'No disponible'}</strong>
+              <strong>
+              {!profile
+              ? 'No disponible'
+              : profile.department_id == null
+              ? 'Usuario no tiene departamento'
+              : profile.departments?.name || 'No disponible'}
+              </strong>
             </div>
 
             <div>

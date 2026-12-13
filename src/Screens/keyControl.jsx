@@ -5,6 +5,7 @@ import './addVehicle.css'
 import './addFuel.css'
 import './addDailyLog.css'
 import {emptyRow,isBlankRow,nextRow,recordsToRows,rowsToPayload,validateRows} from '../utils/keyHelpers';
+import {normalizePlate} from '../utils/vehicleValidation';
 
 const TEMPLATE_SLUG='control_llaves'
 const SCAN_BUCKET='scans'
@@ -124,13 +125,25 @@ async function scanSheet(file){
         }
 
         function applyAiRecords(records,columns){
+            const plateCol=columns.find(c=>c.db_column==='plate_on_form')
+            const plateRead=plateCol ? String(records.find(r=>r[plateCol.key])?.[plateCol.key]||'').trim() : ''
+            const match=plateRead ? vehicles.find(v=>normalizePlate(v.license_plate)===normalizePlate(plateRead)) : null
+            let notice={type:'ok',text:`Se han agregado ${records.length} registros desde el documento escaneado.`}
+            if(!vehicleId){
+                if(match) {
+                    setVehicleId(String(match.id))
+                }
+                else if(plateRead) notice={type:'warning',text:`No se encontró un vehículo con la tablilla "${plateRead}". Por favor seleccione el vehículo correcto.`}
+            }else if(vehicle && plateRead && normalizePlate(plateRead)!==normalizePlate(vehicle.license_plate)){
+                notice={type:'warning',text:`La tablilla leída del documento escaneado ("${plateRead}") no coincide con el vehículo seleccionado (${vehicle.license_plate}). Por favor verifique.`}
+            }else if(vehicle && !plateRead){
+                notice={type:'warning',text:`No se encontró una tablilla en el documento escaneado.`}
+            }
             const newRows=recordsToRows(records,columns,departments)
             setRows(rs=>rs.every(isBlankRow) ? newRows : [...rs.filter(r=>!isBlankRow(r)),...newRows])
             setConfirmWarning(false)
-            setScanNotice({
-                type:'ok',
-                text:`Se han agregado ${records.length} registros desde el documento escaneado.`})
-            }
+            setScanNotice(notice)
+        }
 
         async function handleSubmit(e){
             e.preventDefault()
@@ -233,6 +246,7 @@ async function scanSheet(file){
                             </div>
                             {scanNotice.type==='error' && <div className="av-alert av-alert-error"><AlertCircle size={16}/> {scanNotice.text}</div>}
                             {scanNotice.type==='ok' && <div className="av-alert av-alert-ok"><CheckCircle2 size={16}/> {scanNotice.text}</div>}
+                            {scanNotice.type==='warning' && <div className="av-alert af-alert-warning"><AlertTriangle size={16}/> {scanNotice.text}</div>}
 
                             <section className="av-card">
                                 <h2 className="av-card-title"><CarFront size={20}/> Información del vehículo</h2>

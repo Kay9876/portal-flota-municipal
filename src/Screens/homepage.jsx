@@ -186,6 +186,10 @@ function HomeFleetToday() {
   const scoped = useMemo(() => filterByDepartment(vehicles, departmentId), [vehicles, departmentId])
   const ready = useMemo(() => countReady(scoped, keyRows), [scoped, keyRows])
   const inWorkshop = useMemo(() => countInWorkshop(scoped), [scoped])
+const workshopList = useMemo(
+  () => scoped.filter((v) => v.status === 'en_mantenimiento'),
+  [scoped],
+)
   const keysOut = useMemo(() => countKeysOut(scoped, keyRows), [scoped, keyRows])
   const notReturned = useMemo(() => countKeysNotReturnedYesterday(scoped, keyRows), [scoped, keyRows])
 
@@ -250,11 +254,21 @@ function HomeFleetToday() {
           )} */}
         </article>
 
-        <article className="hd-card">
-          <p className="hd-card-label">En el taller</p>
-          <p className="hd-card-value">{loading ? dash : inWorkshop}</p>
-          <p className="hd-card-note">{loading ? dash : plural(inWorkshop, 'vehículo', 'vehículos')}</p>
-        </article>
+<article className="hd-card">
+  <p className="hd-card-label">En el taller</p>
+  <p className="hd-card-value">{loading ? dash : inWorkshop}</p>
+  <p className="hd-card-note">{loading ? dash : plural(inWorkshop, 'vehículo', 'vehículos')}</p>
+  {!loading && workshopList.length > 0 && (
+    <ul className="hd-list">
+      {workshopList.map((v) => (
+        <li key={v.id}>
+          <strong>{v.license_plate || 'Sin tablilla'}</strong>
+          <span>{[v.manufacturer, v.model].filter(Boolean).join(' ')}</span>
+        </li>
+      ))}
+    </ul>
+  )}
+</article>
       </div>
 
       <div className="hd-row2">

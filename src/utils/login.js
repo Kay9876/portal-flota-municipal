@@ -58,7 +58,9 @@ export function getForceChangeMessage(recovery) {
 export const RESET_SENT_MESSAGE = 'Si el correo está registrado, recibirás un enlace para crear una contraseña nueva.'
 
 export async function requestPasswordReset(supabase, email, redirectTo) {
-  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo })
+  const { error } = await supabase.functions.invoke('request-password-reset', {
+    body: { email: email.trim(), redirectTo },
+  })
   if (error) return { type: 'error', text: friendlyError(error) }
   return { type: 'ok', text: RESET_SENT_MESSAGE }
 }

@@ -42,6 +42,8 @@
     "buffer": "^6.0.3",
     "jsdom": "^29.1.1",
     "parcel": "^2.16.4",
+    "path-browserify": "^1.0.1",
+    "process": "^0.11.10",
     "supabase": "^2.122.1",
     "vitest": "^5.1.0"
   },
